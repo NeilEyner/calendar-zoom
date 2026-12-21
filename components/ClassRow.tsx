@@ -85,7 +85,7 @@ export function ClassRow({
   const mod = session?.moduleNumber ?? projected.moduleNumber;
   const ses = session?.sessionNumber ?? projected.sessionNumber;
   const teacher = session?.teacherName ?? program.teacherName;
-  const missingTeacher = !teacher?.trim() || projected.waitingTeacher;
+  const missingTeacher = (!teacher?.trim() && !program.isCoordinator) || projected.waitingTeacher;
   const zoomLink = session?.zoomLink ?? program.savedZoomLink ?? account?.fixedLink ?? "";
 
   const effectiveFlag =

@@ -89,6 +89,7 @@ describe("Lógica de agenda, progresión y textos", () => {
         daysOfWeek: [7],
         teacherName: null,
         pendingTeacherUpdate: false,
+        isCoordinator: false,
       },
       "2026-12-20",
       "2026-12-27"
@@ -96,5 +97,22 @@ describe("Lógica de agenda, progresión y textos", () => {
     expect(withoutTeacher.moduleNumber).toBe(4);
     expect(withoutTeacher.sessionNumber).toBe(2);
     expect(withoutTeacher.waitingTeacher).toBe(true);
+
+    const coordinatorNoTeacher = projectSessionForDate(
+      {
+        currentModule: 3,
+        currentSession: 1,
+        totalSessions: 4,
+        daysOfWeek: [7],
+        teacherName: null,
+        pendingTeacherUpdate: false,
+        isCoordinator: true,
+      },
+      "2026-12-20",
+      "2026-12-27"
+    );
+    expect(coordinatorNoTeacher.moduleNumber).toBe(3);
+    expect(coordinatorNoTeacher.sessionNumber).toBe(2);
+    expect(coordinatorNoTeacher.waitingTeacher).toBe(false);
   });
 });

@@ -74,12 +74,13 @@ export function projectSessionForDate(
   program: Pick<
     ProgramDto,
     "currentModule" | "currentSession" | "totalSessions" | "daysOfWeek" | "teacherName" | "pendingTeacherUpdate"
-  >,
+  > & { isCoordinator?: boolean },
   today: string,
   targetDate: string
 ): { moduleNumber: number | null; sessionNumber: number | null; waitingTeacher: boolean } {
   const hasTeacher = Boolean(program.teacherName && program.teacherName.trim().length > 0);
-  const waitingTeacher = !hasTeacher || program.pendingTeacherUpdate;
+  const canContinue = hasTeacher || Boolean(program.isCoordinator);
+  const waitingTeacher = !canContinue || program.pendingTeacherUpdate;
 
   if (targetDate <= today || waitingTeacher || program.daysOfWeek.length === 0) {
     return {
