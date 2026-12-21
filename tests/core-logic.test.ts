@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { PROGRAMS, ZOOM_ACCOUNTS } from "@/db/seed-data";
+import { expandPrograms, findIssues, freeNow, mondayOf } from "@/lib/scheduling";
+import { advance, isGreenSession, suggestFlag } from "@/lib/progression";
+import { buildMeetingTitle, parseVersion, renderTemplate, whatsappUrl } from "@/lib/text";
+
+describe("Lógica de agenda, progresión y textos", () => {
+  it("el seed real tiene 0 choques reales y 4 colchones < 15 min en 2 semanas", () => {
+    const progs = PROGRAMS.map((p, i) => ({
+      id: `p${i}`,
+      code: p.code,
+      versionRaw: p.version ?? null,
+      zoomAccountId: p.zoom ?? null,
+      daysOfWeek: p.days,
+      startTime: p.start ?? null,
+      endTime: p.end ?? null,
+      status: p.status ?? "ACTIVO",
+      occupiesZoom: p.occupies ?? Boolean(p.zoom),
+      sharedGroupKey: p.shared ?? null,
+    }));
+
+    const from = mondayOf("2026-12-20");
+    const slots = expandPrograms(progs, from, "2026-12-27");
+    const issues = findIssues(slots, 15);
+
+    expect(issues.filter((i) => i.type === "OVERLAP")).toHaveLength(0);
+    expect(issues.filter((i) => i.type === "TIGHT")).toHaveLength(4);
+
+    const free = freeNow(
+      ZOOM_ACCOUNTS.map((a) => ({ id: a.name, name: a.name })),
+      slots,
+      { date: "2026-12-20", minutes: 20 * 60 + 15 }
+    );
+    expect(free.free.map((x) => x.name)).toContain("zoom18");
+  });
+
+  it("advance y suggestFlag manejan cambio de módulo y semáforo", () => {
+    const res = advance({ currentModule: 3, currentSession: 4, totalSessions: 4 }, 1);
+    expect(res.currentModule).toBe(4);
+    expect(res.currentSession).toBe(1);
+    expect(res.moduleChanged).toBe(true);
+    expect(res.warning).toBeTruthy();
+
+    expect(suggestFlag({ currentModule: 4, currentSession: 6, totalSessions: 8 })).toBe("NARANJA");
+    expect(isGreenSession({ currentModule: 1, currentSession: 2, totalSessions: 8 })).toBe(true);
+    expect(isGreenSession({ currentModule: 1, currentSession: 2, totalSessions: 4 })).toBe(false);
+  });
+
+  it("parseVersion, buildMeetingTitle, whatsappUrl y renderTemplate funcionan correctamente", () => {
+    expect(parseVersion("XI").number).toBe(11);
+    expect(parseVersion("149").roman).toBe("CXLIX");
+    expect(
+      buildMeetingTitle({
+        code: "DEDEM",
+        versionRaw: "XI",
+        modality: "VIRTUAL",
+        currentModule: 4,
+        currentSession: 3,
+        teacherName: "M.Sc. Roly Raul Lazaro Cari",
+      })
+    ).toBe("DEDEM XI VIRTUAL - MOD 4 - SESION 3 - M.SC. ROLY RAUL LAZARO CARI");
+    expect(whatsappUrl("60599076", "Hola")).toBe("https://wa.me/59160599076?text=Hola");
+    expect(renderTemplate("{saludo} {docente}", { saludo: "Hola", docente: "" }).missing).toEqual(["docente"]);
+  });
+});

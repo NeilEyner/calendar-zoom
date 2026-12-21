@@ -1,0 +1,61 @@
+import { NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { programs } from "@/db/schema";
+import { handleApiError, requireSession, scoped } from "@/lib/workspace";
+import { advance } from "@/lib/progression";
+
+const advanceSchema = z.object({
+  delta: z.union([z.literal(1), z.literal(-1)]).default(1),
+});
+
+export async function POST(req: Request, context: { params: Promise<{ id: string }> }) {
+  try {
+    const session = await requireSession();
+    const { id } = await context.params;
+    const body = await req.json();
+    const parsed = advanceSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Delta inválido (1 o -1)" }, { status: 400 });
+    }
+
+    const [program] = await db
+      .select()
+      .from(programs)
+      .where(scoped(programs, session.workspaceId, eq(programs.id, id)))
+      .limit(1);
+
+    if (!program) {
+      return NextResponse.json({ error: "Programa no encontrado" }, { status: 404 });
+    }
+
+    const res = advance(
+      {
+        currentModule: program.currentModule,
+        currentSession: program.currentSession,
+        totalSessions: program.totalSessions,
+      },
+      parsed.data.delta
+    );
+
+    const [updated] = await db
+      .update(programs)
+      .set({
+        currentModule: res.currentModule,
+        currentSession: res.currentSession,
+        pendingTeacherUpdate:
+          res.moduleChanged && parsed.data.delta === 1 ? true : program.pendingTeacherUpdate,
+        updatedAt: new Date(),
+      })
+      .where(scoped(programs, session.workspaceId, eq(programs.id, id)))
+      .returning();
+
+    return NextResponse.json({
+      program: updated,
+      ...res,
+    });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}

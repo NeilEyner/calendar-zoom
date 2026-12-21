@@ -1,0 +1,557 @@
+"use client";
+
+import { use, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import useSWR from "swr";
+import { ArrowLeft, Save, Sparkles, Trash2, X } from "lucide-react";
+import clsx from "clsx";
+import { addDays, checkCandidate, expandPrograms, laPazNow, mondayOf, type Issue } from "@/lib/scheduling";
+import { buildMeetingTitle, shortName } from "@/lib/text";
+import { ConflictBadge } from "@/components/ConflictBadge";
+import { CopyButton } from "@/components/CopyButton";
+import type { PlatformServerDto, ProgramDto, SessionDto, ZoomAccountDto } from "@/lib/types";
+
+const fetcher = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : null));
+const DAYS = [
+  { n: 1, label: "Lun" },
+  { n: 2, label: "Mar" },
+  { n: 3, label: "Mié" },
+  { n: 4, label: "Jue" },
+  { n: 5, label: "Vie" },
+  { n: 6, label: "Sáb" },
+  { n: 7, label: "Dom" },
+];
+
+export default function ProgramDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const router = useRouter();
+
+  const { data: program, mutate } = useSWR<ProgramDto>(`/api/programs/${id}`, fetcher);
+  const { data: allPrograms = [] } = useSWR<ProgramDto[]>("/api/programs", fetcher);
+  const { data: accounts = [] } = useSWR<ZoomAccountDto[]>("/api/zoom-accounts", fetcher);
+  const { data: platforms = [] } = useSWR<PlatformServerDto[]>("/api/platforms", fetcher);
+  const { data: sessions = [] } = useSWR<SessionDto[]>(`/api/sessions?programId=${id}`, fetcher);
+
+  const [form, setForm] = useState<Partial<ProgramDto>>({});
+  const [issues, setIssues] = useState<Issue[] | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [savedMsg, setSavedMsg] = useState("");
+  const [moduleModal, setModuleModal] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (program) {
+      setForm(program);
+    }
+  }, [program]);
+
+  if (!program) {
+    return <div className="p-8 text-sm text-slate-500">Cargando programa...</div>;
+  }
+
+  function toggleDay(d: number) {
+    const cur = form.daysOfWeek ?? [];
+    setForm((f) => ({
+      ...f,
+      daysOfWeek: cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d].sort(),
+    }));
+  }
+
+  async function handleSave(force = false) {
+    const days = form.daysOfWeek ?? [];
+    if (!force && form.zoomAccountId && days.length > 0 && form.startTime && form.endTime) {
+      const from = mondayOf(laPazNow().date);
+      const to = addDays(from, 13);
+      const existing = expandPrograms(allPrograms ?? [], from, to);
+      const candidates = expandPrograms(
+        [
+          {
+            id,
+            code: form.code,
+            versionRaw: form.versionRaw,
+            zoomAccountId: form.zoomAccountId,
+            daysOfWeek: days,
+            startTime: form.startTime,
+            endTime: form.endTime,
+            status: form.status ?? "ACTIVO",
+            occupiesZoom: form.occupiesZoom ?? true,
+            sharedGroupKey: form.sharedGroupKey,
+          },
+        ],
+        from,
+        to
+      );
+      const found: Issue[] = [];
+      for (const c of candidates) {
+        found.push(...checkCandidate(c, existing, 15));
+      }
+      if (found.length > 0) {
+        setIssues(found);
+        return;
+      }
+    }
+
+    setSaving(true);
+    setSavedMsg("");
+    try {
+      const res = await fetch(`/api/programs/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: form.code,
+          fullName: form.fullName,
+          versionRaw: form.versionRaw,
+          modality: form.modality,
+          currentModule: form.currentModule,
+          currentSession: form.currentSession,
+          totalSessions: form.totalSessions,
+          teacherName: form.teacherName,
+          pendingTeacherUpdate: form.pendingTeacherUpdate,
+          zoomAccountId: form.zoomAccountId || null,
+          daysOfWeek: form.daysOfWeek,
+          startTime: form.startTime?.slice(0, 5) || null,
+          endTime: form.endTime?.slice(0, 5) || null,
+          status: form.status,
+          priority: form.priority,
+          isCoordinator: form.isCoordinator,
+          managedByMe: form.managedByMe,
+          occupiesZoom: form.occupiesZoom,
+          flagColor: form.flagColor,
+          starred: form.starred,
+          contactPhone: form.contactPhone,
+          platformServerId: form.platformServerId || null,
+          platformPath: form.platformPath,
+          savedZoomLink: form.savedZoomLink,
+          sharedGroupKey: form.sharedGroupKey,
+          generalNotes: form.generalNotes,
+        }),
+      });
+      if (res.ok) {
+        setIssues(null);
+        setSavedMsg("Cambios guardados");
+        mutate();
+        setTimeout(() => setSavedMsg(""), 2500);
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleAdvance(delta: 1 | -1) {
+    const res = await fetch(`/api/programs/${id}/advance`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ delta }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      mutate();
+      if (data.moduleChanged && data.warning) {
+        setModuleModal(data.warning);
+      }
+    }
+  }
+
+  async function handleArchive() {
+    if (!confirm("¿Archivar este programa?")) return;
+    await fetch(`/api/programs/${id}`, { method: "DELETE" });
+    router.push("/programas");
+  }
+
+  const titlePreview = buildMeetingTitle(form);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Link
+            href="/programas"
+            className="rounded-xl border border-slate-200 p-2 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+          <div>
+            <h1 className="text-2xl font-bold">{shortName(program)}</h1>
+            <p className="text-xs text-slate-500">{program.fullName || "Sin nombre completo"}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <CopyButton text={titlePreview} label="Copiar título Zoom" />
+          <button
+            type="button"
+            onClick={handleArchive}
+            className="inline-flex items-center gap-1 rounded-xl border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-400 cursor-pointer"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>Archivar</span>
+          </button>
+        </div>
+      </div>
+
+      {issues && issues.length > 0 && (
+        <div className="space-y-2 rounded-2xl border border-rose-200 bg-rose-50/50 p-4 dark:border-rose-900 dark:bg-rose-950/20">
+          <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+            Conflictos detectados al cambiar horario o cuenta:
+          </p>
+          {issues.map((iss, i) => (
+            <ConflictBadge key={i} issue={iss} />
+          ))}
+          <div className="flex gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => handleSave(true)}
+              className="rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-medium text-white cursor-pointer"
+            >
+              Guardar de todas formas
+            </button>
+            <button
+              type="button"
+              onClick={() => setIssues(null)}
+              className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-medium cursor-pointer"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-2 lg:grid-cols-3">
+        <div>
+          <label className="mb-1 block text-xs font-medium">Sigla</label>
+          <input
+            value={form.code ?? ""}
+            onChange={(e) => setForm({ ...form, code: e.target.value })}
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium">Versión</label>
+          <input
+            value={form.versionRaw ?? ""}
+            onChange={(e) => setForm({ ...form, versionRaw: e.target.value })}
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium">Modalidad</label>
+          <select
+            value={form.modality ?? ""}
+            onChange={(e) => setForm({ ...form, modality: e.target.value })}
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          >
+            <option value="VIRTUAL">VIRTUAL</option>
+            <option value="ESCOLARIZADO">ESCOLARIZADO</option>
+          </select>
+        </div>
+
+        <div className="sm:col-span-2 lg:col-span-3">
+          <label className="mb-1 block text-xs font-medium">Nombre completo</label>
+          <input
+            value={form.fullName ?? ""}
+            onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          />
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium">Docente</label>
+          <input
+            value={form.teacherName ?? ""}
+            onChange={(e) => setForm({ ...form, teacherName: e.target.value })}
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          />
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium">Módulo / Sesión / Total</label>
+          <div className="flex items-center gap-1.5">
+            <input
+              type="number"
+              value={form.currentModule ?? 1}
+              onChange={(e) => setForm({ ...form, currentModule: Number(e.target.value) })}
+              className="w-16 rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+            />
+            <input
+              type="number"
+              value={form.currentSession ?? 1}
+              onChange={(e) => setForm({ ...form, currentSession: Number(e.target.value) })}
+              className="w-16 rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+            />
+            <input
+              type="number"
+              value={form.totalSessions ?? 4}
+              onChange={(e) => setForm({ ...form, totalSessions: Number(e.target.value) })}
+              className="w-16 rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+            />
+            <button
+              type="button"
+              onClick={() => handleAdvance(-1)}
+              className="rounded-lg border px-2 py-1.5 text-xs dark:border-slate-700 cursor-pointer"
+            >
+              -1
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAdvance(1)}
+              className="rounded-lg bg-indigo-50 px-2 py-1.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 cursor-pointer"
+            >
+              +1
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium">Cuenta Zoom</label>
+          <select
+            value={form.zoomAccountId ?? ""}
+            onChange={(e) => setForm({ ...form, zoomAccountId: e.target.value || null })}
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          >
+            <option value="">Sin cuenta</option>
+            {(accounts ?? []).map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium">Días</label>
+          <div className="flex flex-wrap gap-1">
+            {DAYS.map((d) => (
+              <button
+                key={d.n}
+                type="button"
+                onClick={() => toggleDay(d.n)}
+                className={clsx(
+                  "rounded-lg px-2 py-1 text-xs font-medium cursor-pointer",
+                  (form.daysOfWeek ?? []).includes(d.n)
+                    ? "bg-indigo-600 text-white"
+                    : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                )}
+              >
+                {d.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium">Horario</label>
+          <div className="flex items-center gap-2">
+            <input
+              type="time"
+              value={form.startTime?.slice(0, 5) ?? ""}
+              onChange={(e) => setForm({ ...form, startTime: e.target.value })}
+              className="w-full rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+            />
+            <span>–</span>
+            <input
+              type="time"
+              value={form.endTime?.slice(0, 5) ?? ""}
+              onChange={(e) => setForm({ ...form, endTime: e.target.value })}
+              className="w-full rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium">Estado / Prioridad</label>
+          <div className="flex gap-2">
+            <select
+              value={form.status ?? "ACTIVO"}
+              onChange={(e) => setForm({ ...form, status: e.target.value as ProgramDto["status"] })}
+              className="flex-1 rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+            >
+              <option value="ACTIVO">ACTIVO</option>
+              <option value="POR_TERMINAR">POR_TERMINAR</option>
+              <option value="MONOGRAFIA">MONOGRAFIA</option>
+              <option value="PAUSADO">PAUSADO</option>
+              <option value="FINALIZADO">FINALIZADO</option>
+            </select>
+            <select
+              value={form.priority ?? "NORMAL"}
+              onChange={(e) => setForm({ ...form, priority: e.target.value as ProgramDto["priority"] })}
+              className="rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+            >
+              <option value="NORMAL">NORMAL</option>
+              <option value="URGENTE">URGENTE</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="sm:col-span-2">
+          <label className="mb-1 block text-xs font-medium">Enlace Zoom guardado</label>
+          <input
+            value={form.savedZoomLink ?? ""}
+            onChange={(e) => setForm({ ...form, savedZoomLink: e.target.value })}
+            placeholder="https://us02web.zoom.us/j/..."
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          />
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium">Teléfono coordinador</label>
+          <input
+            value={form.contactPhone ?? ""}
+            onChange={(e) => setForm({ ...form, contactPhone: e.target.value })}
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          />
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium">Servidor Moodle</label>
+          <select
+            value={form.platformServerId ?? ""}
+            onChange={(e) => setForm({ ...form, platformServerId: e.target.value || null })}
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          >
+            <option value="">Sin servidor</option>
+            {(platforms ?? []).map((pl) => (
+              <option key={pl.id} value={pl.id}>
+                {pl.domain}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium">Ruta plataforma</label>
+          <input
+            value={form.platformPath ?? ""}
+            onChange={(e) => setForm({ ...form, platformPath: e.target.value })}
+            placeholder="programa5"
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          />
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium">Grupo compartido (sharedGroupKey)</label>
+          <input
+            value={form.sharedGroupKey ?? ""}
+            onChange={(e) => setForm({ ...form, sharedGroupKey: e.target.value })}
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          />
+        </div>
+
+        <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap gap-4 pt-1 text-xs">
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(form.pendingTeacherUpdate)}
+              onChange={(e) => setForm({ ...form, pendingTeacherUpdate: e.target.checked })}
+            />
+            <span>Pendiente actualizar docente</span>
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(form.isCoordinator)}
+              onChange={(e) => setForm({ ...form, isCoordinator: e.target.checked })}
+            />
+            <span>Es coordinador [COR]</span>
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(form.occupiesZoom)}
+              onChange={(e) => setForm({ ...form, occupiesZoom: e.target.checked })}
+            />
+            <span>Ocupa cuenta Zoom</span>
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(form.starred)}
+              onChange={(e) => setForm({ ...form, starred: e.target.checked })}
+            />
+            <span>Destacado (*)</span>
+          </label>
+        </div>
+
+        <div className="sm:col-span-2 lg:col-span-3">
+          <label className="mb-1 block text-xs font-medium">Notas generales</label>
+          <textarea
+            rows={3}
+            value={form.generalNotes ?? ""}
+            onChange={(e) => setForm({ ...form, generalNotes: e.target.value })}
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          />
+        </div>
+
+        <div className="sm:col-span-2 lg:col-span-3 flex items-center justify-end gap-3">
+          {savedMsg && <span className="text-xs font-medium text-emerald-600">{savedMsg}</span>}
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => handleSave(false)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+          >
+            <Save className="h-4 w-4" />
+            <span>{saving ? "Guardando..." : "Guardar cambios"}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Historial de sesiones */}
+      <section className="space-y-3">
+        <h2 className="text-lg font-bold">Historial de sesiones ({sessions?.length ?? 0})</h2>
+        <div className="space-y-2">
+          {(sessions ?? []).map((s) => (
+            <div
+              key={s.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-900"
+            >
+              <div>
+                <span className="font-semibold">{s.date}</span> · MOD {s.moduleNumber ?? "?"} SES{" "}
+                {s.sessionNumber ?? "?"} · {s.teacherName || "Sin docente"}
+              </div>
+              <div className="flex items-center gap-2">
+                <span className={s.sessionDone ? "text-emerald-600 font-semibold" : "text-slate-400"}>
+                  {s.sessionDone ? "✓ Realizada" : "Pendiente"}
+                </span>
+                <span className={s.youtubeUploaded ? "text-rose-600 font-semibold" : "text-slate-400"}>
+                  {s.youtubeUploaded ? "📹 YouTube OK" : "Sin YouTube"}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {moduleModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-amber-600">
+                <Sparkles className="h-5 w-5" />
+                <h3 className="font-bold">Cambio de módulo</h3>
+              </div>
+              <button type="button" onClick={() => setModuleModal(null)} className="cursor-pointer">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mt-3 text-sm">{moduleModal}</p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setModuleModal(null)}
+                className="rounded-xl border px-3 py-1.5 text-xs dark:border-slate-700 cursor-pointer"
+              >
+                Cerrar
+              </button>
+              <Link
+                href={`/mensajes?programId=${id}&category=INICIO_MODULO`}
+                className="rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white"
+              >
+                Plantilla: coordinar inicio de módulo
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
