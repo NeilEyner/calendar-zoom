@@ -86,6 +86,7 @@ export default function VistaPublicaPage() {
     for (const d of dates) map.set(d, []);
 
     for (const item of data?.items ?? []) {
+      if (item.status === "MONOGRAFIA") continue;
       const list = map.get(item.date);
       if (!list) continue;
       const [code, ...rest] = item.program.split(" ");

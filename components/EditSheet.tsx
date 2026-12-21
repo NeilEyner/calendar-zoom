@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, Check, Minus, Plus, X } from "lucide-react";
+import { AlertTriangle, Check, Minus, Phone, Plus, X } from "lucide-react";
 import clsx from "clsx";
 import {
   addDays,
@@ -69,6 +69,7 @@ export function EditSheet({
   const [code, setCode] = useState(program?.code ?? "");
   const [versionRaw, setVersionRaw] = useState(program?.versionRaw ?? "");
   const [teacherName, setTeacherName] = useState(program?.teacherName ?? "");
+  const [contactPhone, setContactPhone] = useState(program?.contactPhone ?? "");
   const [zoomAccountId, setZoomAccountId] = useState<string | null>(program?.zoomAccountId ?? null);
   const [daysOfWeek, setDaysOfWeek] = useState<number[]>(program?.daysOfWeek ?? [6]);
   const [startTime, setStartTime] = useState(program?.startTime?.slice(0, 5) ?? "19:00");
@@ -168,6 +169,7 @@ export function EditSheet({
         code: code.trim().toUpperCase(),
         versionRaw: versionRaw.trim() || null,
         teacherName: teacherName.trim() || null,
+        contactPhone: contactPhone.trim() || null,
         zoomAccountId,
         daysOfWeek,
         startTime: startTime || null,
@@ -452,14 +454,27 @@ export function EditSheet({
           ))}
         </div>
 
-        {/* Texto libre: Docente, Enlace, Notas */}
+        {/* Texto libre: Docente, Teléfono, Enlace, Notas */}
         <div className="space-y-2">
-          <input
-            value={teacherName}
-            onChange={(e) => setTeacherName(e.target.value)}
-            placeholder="Docente"
-            className="h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
-          />
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <input
+              value={teacherName}
+              onChange={(e) => setTeacherName(e.target.value)}
+              placeholder="Docente"
+              className="h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
+            />
+            <div className="relative">
+              <Phone className="absolute left-3 top-3.5 h-5 w-5 text-slate-400" />
+              <input
+                type="tel"
+                inputMode="tel"
+                value={contactPhone}
+                onChange={(e) => setContactPhone(e.target.value)}
+                placeholder="Número docente"
+                className="h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 pl-10 pr-3 text-sm dark:border-slate-700 dark:bg-slate-950"
+              />
+            </div>
+          </div>
           <input
             value={savedZoomLink}
             onChange={(e) => setSavedZoomLink(e.target.value)}

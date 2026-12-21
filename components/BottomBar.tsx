@@ -49,7 +49,7 @@ export function BottomBar({ order }: { order?: string[] }) {
     <>
       <nav
         aria-label="Navegación principal"
-        className="fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95"
+        className="fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95 lg:bottom-4 lg:inset-x-auto lg:left-1/2 lg:-translate-x-1/2 lg:w-[460px] lg:rounded-3xl lg:border lg:shadow-xl"
       >
         <div className="mx-auto flex h-16 max-w-[720px] items-center justify-around px-2">
           {keys.map((key) => {

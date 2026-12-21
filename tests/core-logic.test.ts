@@ -3,6 +3,7 @@ import { PROGRAMS, ZOOM_ACCOUNTS } from "@/db/seed-data";
 import { expandPrograms, findIssues, freeNow, mondayOf } from "@/lib/scheduling";
 import { advance, isGreenSession, suggestFlag } from "@/lib/progression";
 import { buildMeetingTitle, parseVersion, renderTemplate, whatsappUrl } from "@/lib/text";
+import { projectSessionForDate } from "@/lib/ui-format";
 
 describe("Lógica de agenda, progresión y textos", () => {
   it("el seed real tiene 0 choques reales y 4 colchones < 15 min en 2 semanas", () => {
@@ -61,5 +62,39 @@ describe("Lógica de agenda, progresión y textos", () => {
     ).toBe("DEDEM XI VIRTUAL - MOD 4 - SESION 3 - M.SC. ROLY RAUL LAZARO CARI");
     expect(whatsappUrl("60599076", "Hola")).toBe("https://wa.me/59160599076?text=Hola");
     expect(renderTemplate("{saludo} {docente}", { saludo: "Hola", docente: "" }).missing).toEqual(["docente"]);
+  });
+
+  it("projectSessionForDate avanza para la siguiente semana solo si hay docente", () => {
+    const withTeacher = projectSessionForDate(
+      {
+        currentModule: 4,
+        currentSession: 2,
+        totalSessions: 4,
+        daysOfWeek: [7], // Domingo
+        teacherName: "M.SC. ROLY",
+        pendingTeacherUpdate: false,
+      },
+      "2026-12-20",
+      "2026-12-27"
+    );
+    expect(withTeacher.moduleNumber).toBe(4);
+    expect(withTeacher.sessionNumber).toBe(3);
+    expect(withTeacher.waitingTeacher).toBe(false);
+
+    const withoutTeacher = projectSessionForDate(
+      {
+        currentModule: 4,
+        currentSession: 2,
+        totalSessions: 4,
+        daysOfWeek: [7],
+        teacherName: null,
+        pendingTeacherUpdate: false,
+      },
+      "2026-12-20",
+      "2026-12-27"
+    );
+    expect(withoutTeacher.moduleNumber).toBe(4);
+    expect(withoutTeacher.sessionNumber).toBe(2);
+    expect(withoutTeacher.waitingTeacher).toBe(true);
   });
 });

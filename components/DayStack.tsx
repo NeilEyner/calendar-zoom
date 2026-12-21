@@ -3,8 +3,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import useSWR, { preload } from "swr";
-import { ChevronLeft, ChevronRight, Crosshair, Mail } from "lucide-react";
+import {
+  AlertTriangle,
+  BookOpen,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Crosshair,
+  Mail,
+  Pencil,
+  UserX,
+} from "lucide-react";
+import clsx from "clsx";
 import { addDays, laPazNow, type Issue, type Slot } from "@/lib/scheduling";
+import { shortName } from "@/lib/text";
 import { formatShortRange } from "@/lib/ui-format";
 import { DayCard } from "./DayCard";
 import { EditSheet } from "./EditSheet";
@@ -41,6 +54,7 @@ export function DayStack() {
   const [centerDate, setCenterDate] = useState(initialNow.date);
   const [nowMinutes, setNowMinutes] = useState(initialNow.minutes);
   const [expandedDate, setExpandedDate] = useState<string | null>(null);
+  const [monoOpen, setMonoOpen] = useState(false);
   const [editingProgram, setEditingProgram] = useState<ProgramDto | null | undefined>(undefined);
   const [toast, setToast] = useState<string | null>(null);
   const [moduleBanner, setModuleBanner] = useState<{ programId: string; text: string } | null>(
@@ -57,7 +71,6 @@ export function DayStack() {
     revalidateOnFocus: false,
   });
 
-  // Actualizar laPazNow cada minuto
   useEffect(() => {
     const id = setInterval(() => {
       setNowMinutes(laPazNow().minutes);
@@ -65,13 +78,11 @@ export function DayStack() {
     return () => clearInterval(id);
   }, []);
 
-  // Prefetch ±2 días
   useEffect(() => {
     preload(`/api/days?from=${addDays(fromDate, -1)}&n=3`, fetcher);
     preload(`/api/days?from=${addDays(fromDate, 1)}&n=3`, fetcher);
   }, [fromDate]);
 
-  // Navegación con teclado ← →
   useEffect(() => {
     if (expandedDate || editingProgram !== undefined) return;
     const onKey = (e: KeyboardEvent) => {
@@ -109,13 +120,28 @@ export function DayStack() {
     return map;
   }, [data?.issues]);
 
+  // Monografías separadas (no influyen en los días de sesiones Zoom)
+  const monografias = useMemo(() => {
+    return (data?.programs ?? [])
+      .filter((p) => p.status === "MONOGRAFIA")
+      .sort((a, b) => {
+        if (a.priority === "URGENTE" && b.priority !== "URGENTE") return -1;
+        if (a.priority !== "URGENTE" && b.priority === "URGENTE") return 1;
+        return (a.code ?? "").localeCompare(b.code ?? "");
+      });
+  }, [data?.programs]);
+
   const itemsByDate = useMemo(() => {
-    const map = new Map<string, { program: ProgramDto; session?: SessionDto; slot: Slot; issueType: Issue["type"] | null }[]>();
+    const map = new Map<
+      string,
+      { program: ProgramDto; session?: SessionDto; slot: Slot; issueType: Issue["type"] | null }[]
+    >();
     for (const d of dates) map.set(d, []);
 
     for (const sl of data?.slots ?? []) {
       const p = programsMap.get(sl.programId);
-      if (!p) continue;
+      // Monografías desaparecen de los días de sesiones
+      if (!p || p.status === "MONOGRAFIA") continue;
       const list = map.get(sl.date);
       if (!list) continue;
       list.push({
@@ -126,38 +152,12 @@ export function DayStack() {
       });
     }
 
-    // Incluir programas sin cuenta Zoom asignada (ej. monografías sin zoom)
     for (const d of dates) {
-      const list = map.get(d)!;
-      const seen = new Set(list.map((x) => x.program.id));
-      const [y, m, day] = d.split("-").map(Number);
-      const w = new Date(Date.UTC(y, m - 1, day)).getUTCDay();
-      const dow = w === 0 ? 7 : w;
-
-      for (const p of data?.programs ?? []) {
-        if (seen.has(p.id)) continue;
-        if (["ACTIVO", "POR_TERMINAR", "MONOGRAFIA"].includes(p.status) && p.daysOfWeek.includes(dow)) {
-          list.push({
-            program: p,
-            session: sessionsMap.get(`${p.id}|${d}`),
-            slot: {
-              id: `${p.id}|${d}`,
-              programId: p.id,
-              accountId: p.zoomAccountId,
-              date: d,
-              start: p.startTime?.slice(0, 5) ?? "19:00",
-              end: p.endTime?.slice(0, 5) ?? "21:00",
-              label: p.code ?? "?",
-            },
-            issueType: null,
-          });
-        }
-      }
-      list.sort((a, b) => a.slot.start.localeCompare(b.slot.start));
+      map.get(d)!.sort((a, b) => a.slot.start.localeCompare(b.slot.start));
     }
 
     return map;
-  }, [dates, data?.slots, data?.programs, programsMap, sessionsMap, issueMap]);
+  }, [dates, data?.slots, programsMap, sessionsMap, issueMap]);
 
   const handleEnsureDate = useCallback(
     async (date: string) => {
@@ -181,7 +181,6 @@ export function DayStack() {
       const prevData = data;
       const nextVal = !(session?.[field] ?? false);
 
-      // Optimista
       if (data) {
         const nextSessions = session
           ? data.sessions.map((s) => (s.id === session.id ? { ...s, [field]: nextVal } : s))
@@ -216,28 +215,29 @@ export function DayStack() {
       }
 
       try {
-        const res = session && !session.id.startsWith("opt-")
-          ? await fetch(`/api/sessions/${session.id}`, {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ [field]: nextVal }),
-            })
-          : await fetch("/api/sessions", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                programId: program.id,
-                zoomAccountId: program.zoomAccountId,
-                date,
-                startTime: program.startTime,
-                endTime: program.endTime,
-                moduleNumber: program.currentModule,
-                sessionNumber: program.currentSession,
-                teacherName: program.teacherName,
-                zoomLink: program.savedZoomLink,
-                [field]: nextVal,
-              }),
-            });
+        const res =
+          session && !session.id.startsWith("opt-")
+            ? await fetch(`/api/sessions/${session.id}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ [field]: nextVal }),
+              })
+            : await fetch("/api/sessions", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  programId: program.id,
+                  zoomAccountId: program.zoomAccountId,
+                  date,
+                  startTime: program.startTime,
+                  endTime: program.endTime,
+                  moduleNumber: program.currentModule,
+                  sessionNumber: program.currentSession,
+                  teacherName: program.teacherName,
+                  zoomLink: program.savedZoomLink,
+                  [field]: nextVal,
+                }),
+              });
 
         if (!res.ok) throw new Error("Error al guardar");
         mutate();
@@ -281,20 +281,33 @@ export function DayStack() {
   );
 
   const handleSaveLink = useCallback(
-    async (program: ProgramDto, session: SessionDto | undefined, date: string, link: string) => {
+    async (program: ProgramDto, session: SessionDto | undefined, _date: string, link: string) => {
       await fetch(`/api/programs/${program.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ savedZoomLink: link }),
+        body: JSON.stringify({ savedZoomLink: link || null }),
       });
       if (session) {
         await fetch(`/api/sessions/${session.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ zoomLink: link }),
+          body: JSON.stringify({ zoomLink: link || null }),
         });
       }
       showToast("Enlace guardado");
+      mutate();
+    },
+    [mutate, showToast]
+  );
+
+  const handleSavePhone = useCallback(
+    async (program: ProgramDto, phone: string) => {
+      await fetch(`/api/programs/${program.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contactPhone: phone || null }),
+      });
+      showToast("Número guardado");
       mutate();
     },
     [mutate, showToast]
@@ -322,7 +335,7 @@ export function DayStack() {
 
   return (
     <div
-      className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-[720px] flex-col gap-3 px-3 pt-3 pb-24"
+      className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-[720px] lg:max-w-6xl flex-col gap-3 px-3 pt-3 pb-24"
       onTouchStart={(e) => {
         touchStartX.current = e.touches[0].clientX;
       }}
@@ -335,7 +348,7 @@ export function DayStack() {
         touchStartX.current = null;
       }}
     >
-      {/* Cabecera mínima: rango de fechas + flechas + 🎯 */}
+      {/* Cabecera mínima */}
       <header className="flex items-center justify-between px-1">
         <div className="flex items-center gap-1">
           <button
@@ -375,13 +388,18 @@ export function DayStack() {
         )}
       </header>
 
-      {/* Aviso cambio de módulo */}
+      {/* Aviso cambio de módulo (solo íconos) */}
       {moduleBanner && (
         <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
-          <span>👤⚠️ {moduleBanner.text}</span>
+          <span className="inline-flex items-center gap-1.5">
+            <UserX className="h-4 w-4" />
+            <AlertTriangle className="h-4 w-4" />
+            <span>{moduleBanner.text}</span>
+          </span>
           <div className="flex items-center gap-2">
             <Link
               href={`/mensajes?programId=${moduleBanner.programId}&category=INICIO_MODULO`}
+              aria-label="Abrir plantilla inicio de módulo"
               className="inline-flex items-center gap-1 rounded-xl bg-amber-600 px-2.5 py-1.5 text-white"
             >
               <Mail className="h-3.5 w-3.5" />
@@ -397,18 +415,18 @@ export function DayStack() {
         </div>
       )}
 
-      {/* 3 cuadros apilados: AYER · HOY · MAÑANA */}
+      {/* 3 cuadros: vertical en móvil, 3 columnas en PC */}
       {isLoading && !data ? (
-        <div className="space-y-3">
+        <div className="grid gap-3 lg:grid-cols-3">
           {[0, 1, 2].map((i) => (
             <div
               key={i}
-              className="h-44 animate-pulse rounded-3xl border border-slate-200 bg-white/70 dark:border-slate-800 dark:bg-slate-900/70"
+              className="h-44 lg:h-80 animate-pulse rounded-3xl border border-slate-200 bg-white/70 dark:border-slate-800 dark:bg-slate-900/70"
             />
           ))}
         </div>
       ) : (
-        <div className="flex flex-1 flex-col gap-3">
+        <div className="grid gap-3 lg:grid-cols-3 lg:items-start">
           {dates.map((d) => (
             <DayCard
               key={d}
@@ -430,16 +448,73 @@ export function DayStack() {
               onAdvance={handleAdvance}
               onEditProgram={(p) => setEditingProgram(p)}
               onSaveLink={handleSaveLink}
+              onSavePhone={handleSavePhone}
               onToast={showToast}
             />
           ))}
         </div>
       )}
 
-      {/* Botón flotante + */}
+      {/* Sección dedicada: Monografías (papeleo, fuera de sesiones Zoom) */}
+      {monografias.length > 0 && (
+        <section className="rounded-3xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+          <button
+            type="button"
+            onClick={() => setMonoOpen((v) => !v)}
+            className="flex w-full items-center justify-between px-1 py-1 text-left cursor-pointer"
+          >
+            <div className="flex items-center gap-2">
+              <BookOpen className="h-4 w-4 text-slate-500" />
+              <span className="text-sm font-extrabold tracking-tight">Monografías</span>
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                {monografias.length}
+              </span>
+            </div>
+            {monoOpen ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
+          </button>
+
+          {monoOpen && (
+            <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {monografias.map((m) => (
+                <div
+                  key={m.id}
+                  className={clsx(
+                    "flex items-center justify-between gap-2 rounded-2xl border p-3 text-xs",
+                    m.priority === "URGENTE"
+                      ? "border-rose-300 bg-rose-50/60 dark:border-rose-900 dark:bg-rose-950/30"
+                      : "border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-950/60"
+                  )}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-bold text-slate-900 dark:text-white truncate">
+                        {shortName(m)}
+                      </span>
+                      {m.priority === "URGENTE" && (
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-600" />
+                      )}
+                    </div>
+                    {m.generalNotes && (
+                      <p className="mt-0.5 truncate text-[11px] text-slate-500">{m.generalNotes}</p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Editar monografía"
+                    onClick={() => setEditingProgram(m)}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300 cursor-pointer"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       {!expandedDate && <QuickAdd onNewProgram={() => setEditingProgram(null)} />}
 
-      {/* Hoja de edición */}
       {editingProgram !== undefined && (
         <EditSheet
           program={editingProgram}
@@ -454,7 +529,6 @@ export function DayStack() {
         />
       )}
 
-      {/* Toast mínimo */}
       {toast && (
         <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-lg dark:bg-white dark:text-slate-900">
           {toast}

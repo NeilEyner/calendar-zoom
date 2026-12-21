@@ -77,7 +77,7 @@ export function WeekGrid() {
 
   return (
     <div
-      className="mx-auto max-w-[720px] px-2 pt-3 pb-24 space-y-3"
+      className="mx-auto max-w-[720px] lg:max-w-5xl px-2 pt-3 pb-24 space-y-3"
       onTouchStart={(e) => {
         touchStartX.current = e.touches[0].clientX;
       }}
@@ -180,7 +180,7 @@ export function WeekGrid() {
                     >
                       {hourSlots.map((sl) => {
                         const p = programsMap.get(sl.programId);
-                        if (!p) return null;
+                        if (!p || p.status === "MONOGRAFIA") return null;
                         const acc = sl.accountId ? accMap.get(sl.accountId) : undefined;
                         const isOver = overlapIds.has(sl.id);
                         const flag =
@@ -237,7 +237,7 @@ export function WeekGrid() {
               slot: sl,
               issueType: issueMap.get(sl.id) ?? null,
             }))
-            .filter((x) => Boolean(x.program))
+            .filter((x) => Boolean(x.program) && x.program.status !== "MONOGRAFIA")
             .sort((a, b) => a.slot.start.localeCompare(b.slot.start))}
           accounts={data.accounts}
           platforms={data.platforms}

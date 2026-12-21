@@ -7,16 +7,17 @@ import {
   CheckCircle2,
   Link2,
   Pencil,
+  Phone,
   Send,
   Star,
-  User,
+  UserX,
   Users,
   Video,
 } from "lucide-react";
 import clsx from "clsx";
 import { suggestFlag } from "@/lib/progression";
 import { officialName, platformUrl, shortName } from "@/lib/text";
-import { shortTimeRange, shortZoomName } from "@/lib/ui-format";
+import { projectSessionForDate, shortTimeRange, shortZoomName } from "@/lib/ui-format";
 import { ActionIcons } from "./ActionIcons";
 import type { Issue } from "@/lib/scheduling";
 import type { PlatformServerDto, ProgramDto, SessionDto, ZoomAccountDto } from "@/lib/types";
@@ -34,6 +35,7 @@ interface ClassRowProps {
   account?: ZoomAccountDto;
   platform?: PlatformServerDto;
   date: string;
+  today?: string;
   compact?: boolean;
   dayKind?: "past" | "today" | "future";
   isPastTime?: boolean;
@@ -47,6 +49,7 @@ interface ClassRowProps {
   onAdvance?: (delta: 1 | -1) => void;
   onEdit?: () => void;
   onSaveLink?: (link: string) => void;
+  onSavePhone?: (phone: string) => void;
   onToast?: (msg: string) => void;
 }
 
@@ -56,6 +59,7 @@ export function ClassRow({
   account,
   platform,
   date,
+  today = date,
   compact = false,
   dayKind = "today",
   isPastTime = false,
@@ -67,6 +71,7 @@ export function ClassRow({
   onAdvance,
   onEdit,
   onSaveLink,
+  onSavePhone,
   onToast,
 }: ClassRowProps) {
   const [detailOpen, setDetailOpen] = useState(false);
@@ -75,11 +80,13 @@ export function ClassRow({
 
   const start = session?.startTime ?? program.startTime;
   const end = session?.endTime ?? program.endTime;
-  const mod = session?.moduleNumber ?? program.currentModule;
-  const ses = session?.sessionNumber ?? program.currentSession;
+
+  const projected = projectSessionForDate(program, today, date);
+  const mod = session?.moduleNumber ?? projected.moduleNumber;
+  const ses = session?.sessionNumber ?? projected.sessionNumber;
   const teacher = session?.teacherName ?? program.teacherName;
+  const missingTeacher = !teacher?.trim() || projected.waitingTeacher;
   const zoomLink = session?.zoomLink ?? program.savedZoomLink ?? account?.fixedLink ?? "";
-  const isMono = program.status === "MONOGRAFIA" && !program.managedByMe;
 
   const effectiveFlag =
     program.flagColor ??
@@ -90,8 +97,8 @@ export function ClassRow({
     });
   const barColor = effectiveFlag ? FLAG_BAR[effectiveFlag] : "bg-slate-300 dark:bg-slate-700";
 
-  const needsSetupFuture =
-    dayKind === "future" && !isMono && (!zoomLink || !session?.linkSentTeacher);
+  const needsAttention =
+    (dayKind === "future" && (!zoomLink || !session?.linkSentTeacher)) || missingTeacher;
 
   if (compact) {
     return (
@@ -99,11 +106,11 @@ export function ClassRow({
         className={clsx(
           "relative flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs transition-colors",
           isPastTime && "opacity-45",
-          isMono && !isPastTime && "opacity-60",
           isNextClass && "bg-indigo-50 ring-1 ring-indigo-400 dark:bg-indigo-950/60 dark:ring-indigo-600",
-          needsSetupFuture &&
-            "bg-amber-50/60 ring-1 ring-amber-300 dark:bg-amber-950/30 dark:ring-amber-800",
-          !isNextClass && !needsSetupFuture && "bg-slate-50/80 dark:bg-slate-800/50"
+          !isNextClass &&
+            needsAttention &&
+            "bg-amber-50/70 ring-1 ring-amber-300 dark:bg-amber-950/30 dark:ring-amber-800",
+          !isNextClass && !needsAttention && "bg-slate-50/80 dark:bg-slate-800/50"
         )}
       >
         <span className={clsx("h-6 w-1 shrink-0 rounded-full", barColor)} />
@@ -122,9 +129,9 @@ export function ClassRow({
               COR
             </span>
           )}
-          {isMono && (
-            <span title="Monografía · gestiona otra persona">
-              <User className="h-3 w-3 shrink-0 text-slate-400" />
+          {missingTeacher && (
+            <span title="Sin docente — esperar envío / confirmar">
+              <UserX className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
             </span>
           )}
           {issueType && (
@@ -135,14 +142,6 @@ export function ClassRow({
                   issueType === "OVERLAP" ? "text-rose-600" : "text-orange-500"
                 )}
               />
-            </span>
-          )}
-          {dayKind === "future" && program.pendingTeacherUpdate && (
-            <span
-              title="Cambiar docente"
-              className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1 text-[9px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-300"
-            >
-              👤⚠️
             </span>
           )}
         </div>
@@ -244,6 +243,7 @@ export function ClassRow({
             />
             <button
               type="button"
+              aria-label="Guardar URL YouTube"
               onClick={() => {
                 onSaveYoutubeUrl?.(ytUrl.trim());
                 setYtInputOpen(false);
@@ -265,10 +265,9 @@ export function ClassRow({
       className={clsx(
         "relative flex gap-3 rounded-2xl border p-3.5 transition-all cursor-pointer",
         isPastTime && "opacity-60",
-        isMono && !isPastTime && "opacity-75 border-dashed",
         isNextClass
           ? "border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/30"
-          : needsSetupFuture
+          : needsAttention
             ? "border-amber-300 bg-amber-50/40 dark:border-amber-800 dark:bg-amber-950/20"
             : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
       )}
@@ -299,7 +298,15 @@ export function ClassRow({
                   COR
                 </span>
               )}
-              {isMono && <User className="h-4 w-4 text-slate-400" />}
+              {missingTeacher && (
+                <span
+                  title="Sin docente — esperar confirmación"
+                  className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                >
+                  <UserX className="h-3 w-3" />
+                  <span>Esperar</span>
+                </span>
+              )}
               {issueType && (
                 <AlertTriangle
                   className={clsx(
@@ -310,9 +317,15 @@ export function ClassRow({
               )}
             </div>
 
-            <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
-              {teacher || "Sin docente"}
-            </p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <span className="truncate">{teacher || "Sin docente"}</span>
+              {!readOnly && program.contactPhone && (
+                <span className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                  <Phone className="h-3 w-3" />
+                  {program.contactPhone}
+                </span>
+              )}
+            </div>
           </div>
 
           {!readOnly && onEdit && (
@@ -331,16 +344,19 @@ export function ClassRow({
           )}
         </div>
 
-        {!readOnly && onToggleSession && onAdvance && onEdit && onSaveLink && onToast && (
+        {!readOnly && onToggleSession && onAdvance && onEdit && onSaveLink && onSavePhone && onToast && (
           <ActionIcons
             program={program}
             session={session}
             account={account}
             date={date}
+            projectedModule={mod}
+            projectedSession={ses}
             onToggleSession={onToggleSession}
             onAdvance={onAdvance}
             onEdit={onEdit}
             onSaveLink={onSaveLink}
+            onSavePhone={onSavePhone}
             onToast={onToast}
           />
         )}
@@ -372,7 +388,6 @@ export function ClassRow({
           </div>
         )}
 
-        {/* Detalle desplegable */}
         {detailOpen && !readOnly && (
           <div
             className="space-y-1.5 border-t border-slate-100 pt-2.5 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300"
@@ -381,7 +396,6 @@ export function ClassRow({
             {program.fullName && <p className="font-medium">{officialName(program)}</p>}
             {platform && (
               <p>
-                Plataforma:{" "}
                 <a
                   href={platformUrl(platform.domain, program.platformPath)}
                   target="_blank"

@@ -3,7 +3,7 @@
 import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import useSWR from "swr";
-import { Check, Copy, MessageCircle, Search } from "lucide-react";
+import { Ban, Check, Copy, KeyRound, Link2, MessageCircle, Play, Rocket, Search, Video } from "lucide-react";
 import clsx from "clsx";
 import { laPazNow } from "@/lib/scheduling";
 import {
@@ -25,12 +25,12 @@ import type {
 } from "@/lib/types";
 
 const CAT_BUTTONS = [
-  { key: "INICIO_MODULO", emoji: "🚀", label: "Inicio" },
-  { key: "CLASE_NO_INICIA", emoji: "🚫", label: "No inicia" },
-  { key: "GRABACION", emoji: "🎥", label: "Grabación" },
-  { key: "ACCESO_PLATAFORMA", emoji: "🔑", label: "Acceso" },
-  { key: "TUTORIALES", emoji: "▶", label: "Tutorial" },
-  { key: "ENLACE_ZOOM", emoji: "🔗", label: "Enlace" },
+  { key: "INICIO_MODULO", icon: Rocket, label: "Inicio" },
+  { key: "CLASE_NO_INICIA", icon: Ban, label: "No inicia" },
+  { key: "GRABACION", icon: Video, label: "Grabación" },
+  { key: "ACCESO_PLATAFORMA", icon: KeyRound, label: "Acceso" },
+  { key: "TUTORIALES", icon: Play, label: "Tutorial" },
+  { key: "ENLACE_ZOOM", icon: Link2, label: "Enlace" },
 ];
 
 const fetcher = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : null));
@@ -119,23 +119,26 @@ function MensajesInner() {
       {/* Categorías como botones-ícono + Aa */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex flex-1 gap-1.5 overflow-x-auto pb-1">
-          {CAT_BUTTONS.map((c) => (
-            <button
-              key={c.key}
-              type="button"
-              aria-label={c.label}
-              title={c.label}
-              onClick={() => setCategory(c.key)}
-              className={clsx(
-                "flex h-12 min-w-12 shrink-0 items-center justify-center rounded-2xl px-3 text-lg transition-all cursor-pointer",
-                category === c.key
-                  ? "bg-indigo-600 text-white shadow-xs"
-                  : "bg-white text-slate-700 border border-slate-200 dark:border-slate-800 dark:bg-slate-900"
-              )}
-            >
-              <span>{c.emoji}</span>
-            </button>
-          ))}
+          {CAT_BUTTONS.map((c) => {
+            const Icon = c.icon;
+            return (
+              <button
+                key={c.key}
+                type="button"
+                aria-label={c.label}
+                title={c.label}
+                onClick={() => setCategory(c.key)}
+                className={clsx(
+                  "flex h-12 min-w-12 shrink-0 items-center justify-center rounded-2xl px-3 transition-all cursor-pointer",
+                  category === c.key
+                    ? "bg-indigo-600 text-white shadow-xs"
+                    : "bg-white text-slate-700 border border-slate-200 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+                )}
+              >
+                <Icon className="h-5 w-5" />
+              </button>
+            );
+          })}
         </div>
 
         <button

@@ -1,9 +1,12 @@
+import { addDays, isoDow } from "./scheduling";
+import { advance } from "./progression";
+import type { ProgramDto } from "./types";
+
 // Helpers visuales compactos para tarjetas y chips
 
 export function shortZoomName(name?: string | null): string {
   if (!name) return "—";
   const clean = name.trim().toLowerCase();
-  // zoom13 -> z13, zoom.d2 -> z.d2, zoomd2 -> z.d2, zoom.g46 -> z.g46
   if (clean.startsWith("zoom.")) return `z.${clean.slice(5)}`;
   if (clean.startsWith("zoomd")) return `z.d${clean.slice(5)}`;
   if (clean.startsWith("zoom")) return `z${clean.slice(4)}`;
@@ -30,7 +33,6 @@ export function shortDayHeader(date: string, today: string): { label: string; da
   const dt = new Date(Date.UTC(y, m - 1, d));
   const dayNum = String(d);
 
-  // Calcular diferencia en días respecto a today
   const [ty, tm, td] = today.split("-").map(Number);
   const tDt = new Date(Date.UTC(ty, tm - 1, td));
   const diffDays = Math.round((dt.getTime() - tDt.getTime()) / 86_400_000);
@@ -62,4 +64,49 @@ export function formatShortRange(from: string, to: string): string {
     return `${fd}–${td} ${months[fm - 1]}`;
   }
   return `${fd} ${months[fm - 1]} – ${td} ${months[tm - 1]}`;
+}
+
+/**
+ * Proyecta módulo y sesión para fechas futuras (ej. próxima semana).
+ * Si NO hay docente o está pendiente cambio de docente, espera y no avanza.
+ */
+export function projectSessionForDate(
+  program: Pick<
+    ProgramDto,
+    "currentModule" | "currentSession" | "totalSessions" | "daysOfWeek" | "teacherName" | "pendingTeacherUpdate"
+  >,
+  today: string,
+  targetDate: string
+): { moduleNumber: number | null; sessionNumber: number | null; waitingTeacher: boolean } {
+  const hasTeacher = Boolean(program.teacherName && program.teacherName.trim().length > 0);
+  const waitingTeacher = !hasTeacher || program.pendingTeacherUpdate;
+
+  if (targetDate <= today || waitingTeacher || program.daysOfWeek.length === 0) {
+    return {
+      moduleNumber: program.currentModule,
+      sessionNumber: program.currentSession,
+      waitingTeacher,
+    };
+  }
+
+  let mod = program.currentModule;
+  let ses = program.currentSession;
+  let waiting = false;
+
+  for (let d = addDays(today, 1); d <= targetDate; d = addDays(d, 1)) {
+    if (!program.daysOfWeek.includes(isoDow(d))) continue;
+    const next = advance(
+      { currentModule: mod, currentSession: ses, totalSessions: program.totalSessions },
+      1
+    );
+    mod = next.currentModule;
+    ses = next.currentSession;
+    if (next.moduleChanged) {
+      // Al cambiar de módulo, espera asignación/confirmación del nuevo docente
+      waiting = true;
+      break;
+    }
+  }
+
+  return { moduleNumber: mod, sessionNumber: ses, waitingTeacher: waiting };
 }
