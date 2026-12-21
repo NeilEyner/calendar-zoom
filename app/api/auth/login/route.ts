@@ -42,7 +42,7 @@ export async function POST(req: Request) {
       ok: true,
       user: { id: user.id, email: user.email, name: user.name, role: user.role, workspaceId: user.workspaceId },
     });
-    res.cookies.set({ ...sessionCookieOptions(), value: token });
+    res.cookies.set({ ...sessionCookieOptions(undefined, req), value: token });
     return res;
   } catch (err) {
     console.error("[auth/login]", err);

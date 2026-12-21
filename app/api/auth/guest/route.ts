@@ -64,7 +64,7 @@ export async function POST(req: Request) {
     );
 
     const res = NextResponse.json({ ok: true, workspaceName: matchedWorkspace.name });
-    res.cookies.set({ ...sessionCookieOptions(60 * 60 * 24 * 2), value: token });
+    res.cookies.set({ ...sessionCookieOptions(60 * 60 * 24 * 2, req), value: token });
     return res;
   } catch (err) {
     console.error("[auth/guest]", err);

@@ -58,12 +58,19 @@ export async function getSessionFromCookies(): Promise<SessionPayload | null> {
   return verifySessionToken(token);
 }
 
-export function sessionCookieOptions(maxAgeSeconds = 60 * 60 * 24 * 14) {
+export function isHttpsRequest(req?: Request): boolean {
+  if (!req) return process.env.NODE_ENV === "production";
+  const proto = req.headers.get("x-forwarded-proto");
+  if (proto) return proto.split(",")[0].trim() === "https";
+  return req.url.startsWith("https://");
+}
+
+export function sessionCookieOptions(maxAgeSeconds = 60 * 60 * 24 * 14, req?: Request) {
   return {
     name: SESSION_COOKIE,
     httpOnly: true,
     sameSite: "lax" as const,
-    secure: process.env.NODE_ENV === "production",
+    secure: isHttpsRequest(req),
     path: "/",
     maxAge: maxAgeSeconds,
   };

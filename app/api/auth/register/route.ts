@@ -62,7 +62,7 @@ export async function POST(req: Request) {
     });
 
     const res = NextResponse.json({ ok: true, workspaceId: ws.id }, { status: 201 });
-    res.cookies.set({ ...sessionCookieOptions(), value: token });
+    res.cookies.set({ ...sessionCookieOptions(undefined, req), value: token });
     return res;
   } catch (err) {
     console.error("[auth/register]", err);
