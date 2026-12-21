@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import useSWR from "swr";
-import { Bell, Plus, Save, Shield, Trash2 } from "lucide-react";
+import { Bell, LogOut, Moon, Plus, Save, Shield, Sun, Trash2 } from "lucide-react";
 import type { PlatformServerDto, WorkspaceSettingsDto } from "@/lib/types";
 
 const fetcher = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : null));
@@ -37,6 +38,25 @@ export default function AjustesPage() {
   );
   const [newDomain, setNewDomain] = useState("");
   const [savedMsg, setSavedMsg] = useState("");
+  const router = useRouter();
+  const [dark, setDark] = useState(() =>
+    typeof document !== "undefined" ? document.documentElement.classList.contains("dark") : false
+  );
+
+  function toggleTheme() {
+    const next = !dark;
+    setDark(next);
+    document.documentElement.classList.toggle("dark", next);
+    try {
+      localStorage.setItem("gz_theme", next ? "dark" : "light");
+    } catch {}
+  }
+
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/login");
+    router.refresh();
+  }
 
   useEffect(() => {
     if (data?.workspace) {
@@ -106,12 +126,32 @@ export default function AjustesPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-3xl">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Ajustes</h1>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Configura tu nombre para plantillas, colchón de choques, recordatorios y acceso de ayudante.
-        </p>
+    <div className="space-y-6 max-w-[720px] mx-auto px-3 pt-4 pb-24">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Ajustes</h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Configura tu nombre para plantillas, colchón de choques, recordatorios y acceso de ayudante.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-label="Cambiar tema"
+            onClick={toggleTheme}
+            className="flex h-12 w-12 items-center justify-center rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 cursor-pointer"
+          >
+            {dark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+          </button>
+          <button
+            type="button"
+            aria-label="Cerrar sesión"
+            onClick={handleLogout}
+            className="flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-400 cursor-pointer"
+          >
+            <LogOut className="h-5 w-5" />
+          </button>
+        </div>
       </div>
 
       <form

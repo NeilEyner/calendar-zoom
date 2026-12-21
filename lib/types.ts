@@ -94,4 +94,5 @@ export interface WorkspaceSettingsDto {
   myName?: string;
   reminderMinutes?: number;
   minBufferMin?: number;
+  bottomBarOrder?: string[];
 }

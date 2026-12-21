@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import useSWR from "swr";
-import { Lock, Pin, Plus, Trash2 } from "lucide-react";
+import { Check, Lock, Pin, Plus, Search, Trash2, X } from "lucide-react";
 import clsx from "clsx";
 import type { NoteDto } from "@/lib/types";
 
@@ -10,12 +10,21 @@ const fetcher = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : []));
 
 export default function NotasPage() {
   const { data: notes = [], mutate } = useSWR<NoteDto[]>("/api/notes", fetcher);
+  const [q, setQ] = useState("");
+  const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [pinned, setPinned] = useState(false);
 
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
+  const filtered = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    if (!query) return notes;
+    return notes.filter((n) =>
+      `${n.title ?? ""} ${n.body}`.toLowerCase().includes(query)
+    );
+  }, [notes, q]);
+
+  async function handleCreate() {
     if (!body.trim()) return;
     const res = await fetch("/api/notes", {
       method: "POST",
@@ -29,6 +38,7 @@ export default function NotasPage() {
       }),
     });
     if (res.ok) {
+      setCreating(false);
       setTitle("");
       setBody("");
       setPinned(false);
@@ -36,107 +46,118 @@ export default function NotasPage() {
     }
   }
 
-  async function togglePin(note: NoteDto) {
+  async function togglePin(n: NoteDto) {
     await fetch("/api/notes", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: note.id, pinned: !note.pinned }),
+      body: JSON.stringify({ id: n.id, pinned: !n.pinned }),
     });
     mutate();
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("¿Eliminar esta nota?")) return;
     await fetch(`/api/notes?id=${id}`, { method: "DELETE" });
     mutate();
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Notas rápidas y fijadas</h1>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Códigos de acceso, directorio de trámites y apuntes privados (nunca visibles en vista pública).
-        </p>
+    <div className="mx-auto max-w-[720px] space-y-4 px-3 pt-3 pb-24">
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1">
+          <Search className="absolute left-3.5 top-3.5 h-5 w-5 text-slate-400" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Buscar..."
+            className="h-12 w-full rounded-2xl border border-slate-200 bg-white pl-11 pr-3 text-sm dark:border-slate-800 dark:bg-slate-900"
+          />
+        </div>
+
+        <button
+          type="button"
+          aria-label="Nueva nota"
+          title="Nueva nota"
+          onClick={() => setCreating((v) => !v)}
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
+        >
+          {creating ? <X className="h-6 w-6" /> : <Plus className="h-6 w-6" />}
+        </button>
       </div>
 
-      <form
-        onSubmit={handleCreate}
-        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
-      >
-        <div className="flex flex-wrap gap-3">
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Título (opcional)"
-            className="flex-1 min-w-[200px] rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
-          />
-          <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+      {creating && (
+        <div className="space-y-3 rounded-3xl border border-indigo-300 bg-white p-4 dark:border-indigo-800 dark:bg-slate-900">
+          <div className="flex items-center gap-2">
             <input
-              type="checkbox"
-              checked={pinned}
-              onChange={(e) => setPinned(e.target.checked)}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Título"
+              className="h-12 flex-1 rounded-2xl border border-slate-200 bg-slate-50 px-3 text-sm font-bold dark:border-slate-700 dark:bg-slate-950"
             />
-            <span>Fijar arriba</span>
-          </label>
+            <button
+              type="button"
+              aria-label="Fijar"
+              onClick={() => setPinned((v) => !v)}
+              className={clsx(
+                "flex h-12 w-12 items-center justify-center rounded-2xl cursor-pointer",
+                pinned ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-500 dark:bg-slate-800"
+              )}
+            >
+              <Pin className="h-5 w-5" />
+            </button>
+          </div>
+          <textarea
+            rows={3}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            placeholder="Nota..."
+            className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3 text-sm dark:border-slate-700 dark:bg-slate-950"
+          />
+          <div className="flex justify-end">
+            <button
+              type="button"
+              aria-label="Guardar nota"
+              onClick={handleCreate}
+              className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
+            >
+              <Check className="h-6 w-6" />
+            </button>
+          </div>
         </div>
+      )}
 
-        <textarea
-          rows={3}
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          placeholder="Escribe una nota rápida..."
-          required
-          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
-        />
-
-        <div className="flex justify-end">
-          <button
-            type="submit"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-700 cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Guardar nota</span>
-          </button>
-        </div>
-      </form>
-
-      <div className="grid gap-4 md:grid-cols-2">
-        {notes.map((n) => (
+      <div className="space-y-3">
+        {filtered.map((n) => (
           <article
             key={n.id}
             className={clsx(
-              "rounded-2xl border p-4 space-y-2",
+              "rounded-3xl border p-4 space-y-2",
               n.pinned
-                ? "border-amber-300 bg-amber-50/50 dark:border-amber-800/70 dark:bg-amber-950/20"
+                ? "border-amber-300 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/25"
                 : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
             )}
           >
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2">
-                {n.isPrivate && (
-                  <span title="Privada (solo admin)">
-                    <Lock className="h-3.5 w-3.5 text-slate-400" />
-                  </span>
-                )}
-                <h3 className="font-bold text-sm">{n.title || "Nota rápida"}</h3>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                {n.isPrivate && <Lock className="h-4 w-4 shrink-0 text-slate-400" />}
+                <h2 className="truncate text-base font-bold">{n.title || "Nota"}</h2>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1">
                 <button
                   type="button"
+                  aria-label="Fijar nota"
                   onClick={() => togglePin(n)}
-                  title={n.pinned ? "Desfijar" : "Fijar"}
                   className={clsx(
-                    "rounded-lg p-1 cursor-pointer",
-                    n.pinned ? "text-amber-600" : "text-slate-400 hover:text-slate-600"
+                    "flex h-10 w-10 items-center justify-center rounded-xl cursor-pointer",
+                    n.pinned ? "text-amber-600" : "text-slate-400"
                   )}
                 >
                   <Pin className="h-4 w-4" />
                 </button>
                 <button
                   type="button"
+                  aria-label="Eliminar nota"
                   onClick={() => handleDelete(n.id)}
-                  className="rounded-lg p-1 text-rose-500 hover:text-rose-700 cursor-pointer"
+                  className="flex h-10 w-10 items-center justify-center rounded-xl text-rose-500 cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>

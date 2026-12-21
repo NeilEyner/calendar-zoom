@@ -36,6 +36,7 @@ const patchSettingsSchema = z.object({
       myName: z.string().max(120).optional(),
       reminderMinutes: z.number().int().min(1).max(120).optional(),
       minBufferMin: z.number().int().min(0).max(120).optional(),
+      bottomBarOrder: z.array(z.string()).optional(),
     })
     .optional(),
 });

@@ -1,0 +1,465 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import useSWR, { preload } from "swr";
+import { ChevronLeft, ChevronRight, Crosshair, Mail } from "lucide-react";
+import { addDays, laPazNow, type Issue, type Slot } from "@/lib/scheduling";
+import { formatShortRange } from "@/lib/ui-format";
+import { DayCard } from "./DayCard";
+import { EditSheet } from "./EditSheet";
+import { QuickAdd } from "./QuickAdd";
+import type {
+  PlatformServerDto,
+  ProgramDto,
+  SessionDto,
+  WorkspaceSettingsDto,
+  ZoomAccountDto,
+} from "@/lib/types";
+
+interface DaysPayload {
+  from: string;
+  to: string;
+  today: string;
+  nowMinutes: number;
+  minBuffer: number;
+  settings: WorkspaceSettingsDto;
+  programs: ProgramDto[];
+  accounts: ZoomAccountDto[];
+  platforms: PlatformServerDto[];
+  sessions: SessionDto[];
+  slots: Slot[];
+  issues: Issue[];
+  todayFree: { free: { accountId: string; name: string }[] };
+  previousPendingVideos: SessionDto[];
+}
+
+const fetcher = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : null));
+
+export function DayStack() {
+  const initialNow = laPazNow();
+  const [centerDate, setCenterDate] = useState(initialNow.date);
+  const [nowMinutes, setNowMinutes] = useState(initialNow.minutes);
+  const [expandedDate, setExpandedDate] = useState<string | null>(null);
+  const [editingProgram, setEditingProgram] = useState<ProgramDto | null | undefined>(undefined);
+  const [toast, setToast] = useState<string | null>(null);
+  const [moduleBanner, setModuleBanner] = useState<{ programId: string; text: string } | null>(
+    null
+  );
+
+  const touchStartX = useRef<number | null>(null);
+  const fromDate = addDays(centerDate, -1);
+  const toDate = addDays(centerDate, 1);
+
+  const apiUrl = `/api/days?from=${fromDate}&n=3`;
+  const { data, isLoading, mutate } = useSWR<DaysPayload>(apiUrl, fetcher, {
+    keepPreviousData: true,
+    revalidateOnFocus: false,
+  });
+
+  // Actualizar laPazNow cada minuto
+  useEffect(() => {
+    const id = setInterval(() => {
+      setNowMinutes(laPazNow().minutes);
+    }, 60_000);
+    return () => clearInterval(id);
+  }, []);
+
+  // Prefetch ±2 días
+  useEffect(() => {
+    preload(`/api/days?from=${addDays(fromDate, -1)}&n=3`, fetcher);
+    preload(`/api/days?from=${addDays(fromDate, 1)}&n=3`, fetcher);
+  }, [fromDate]);
+
+  // Navegación con teclado ← →
+  useEffect(() => {
+    if (expandedDate || editingProgram !== undefined) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft") setCenterDate((d) => addDays(d, -1));
+      if (e.key === "ArrowRight") setCenterDate((d) => addDays(d, 1));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [expandedDate, editingProgram]);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 1600);
+  }, []);
+
+  const today = data?.today ?? initialNow.date;
+  const dates = useMemo(() => [fromDate, centerDate, toDate], [fromDate, centerDate, toDate]);
+
+  const programsMap = useMemo(
+    () => new Map((data?.programs ?? []).map((p) => [p.id, p])),
+    [data?.programs]
+  );
+
+  const sessionsMap = useMemo(
+    () => new Map((data?.sessions ?? []).map((s) => [`${s.programId}|${s.date}`, s])),
+    [data?.sessions]
+  );
+
+  const issueMap = useMemo(() => {
+    const map = new Map<string, Issue["type"]>();
+    for (const iss of data?.issues ?? []) {
+      if (iss.type === "OVERLAP" || !map.has(iss.a.id)) map.set(iss.a.id, iss.type);
+      if (iss.type === "OVERLAP" || !map.has(iss.b.id)) map.set(iss.b.id, iss.type);
+    }
+    return map;
+  }, [data?.issues]);
+
+  const itemsByDate = useMemo(() => {
+    const map = new Map<string, { program: ProgramDto; session?: SessionDto; slot: Slot; issueType: Issue["type"] | null }[]>();
+    for (const d of dates) map.set(d, []);
+
+    for (const sl of data?.slots ?? []) {
+      const p = programsMap.get(sl.programId);
+      if (!p) continue;
+      const list = map.get(sl.date);
+      if (!list) continue;
+      list.push({
+        program: p,
+        session: sessionsMap.get(`${p.id}|${sl.date}`),
+        slot: sl,
+        issueType: issueMap.get(sl.id) ?? null,
+      });
+    }
+
+    // Incluir programas sin cuenta Zoom asignada (ej. monografías sin zoom)
+    for (const d of dates) {
+      const list = map.get(d)!;
+      const seen = new Set(list.map((x) => x.program.id));
+      const [y, m, day] = d.split("-").map(Number);
+      const w = new Date(Date.UTC(y, m - 1, day)).getUTCDay();
+      const dow = w === 0 ? 7 : w;
+
+      for (const p of data?.programs ?? []) {
+        if (seen.has(p.id)) continue;
+        if (["ACTIVO", "POR_TERMINAR", "MONOGRAFIA"].includes(p.status) && p.daysOfWeek.includes(dow)) {
+          list.push({
+            program: p,
+            session: sessionsMap.get(`${p.id}|${d}`),
+            slot: {
+              id: `${p.id}|${d}`,
+              programId: p.id,
+              accountId: p.zoomAccountId,
+              date: d,
+              start: p.startTime?.slice(0, 5) ?? "19:00",
+              end: p.endTime?.slice(0, 5) ?? "21:00",
+              label: p.code ?? "?",
+            },
+            issueType: null,
+          });
+        }
+      }
+      list.sort((a, b) => a.slot.start.localeCompare(b.slot.start));
+    }
+
+    return map;
+  }, [dates, data?.slots, data?.programs, programsMap, sessionsMap, issueMap]);
+
+  const handleEnsureDate = useCallback(
+    async (date: string) => {
+      const res = await fetch("/api/sessions/ensure", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ from: date, to: date }),
+      });
+      if (res.ok) mutate();
+    },
+    [mutate]
+  );
+
+  const handleToggleSession = useCallback(
+    async (
+      program: ProgramDto,
+      session: SessionDto | undefined,
+      date: string,
+      field: "sessionDone" | "youtubeUploaded" | "linkSentTeacher" | "linkSentGroup"
+    ) => {
+      const prevData = data;
+      const nextVal = !(session?.[field] ?? false);
+
+      // Optimista
+      if (data) {
+        const nextSessions = session
+          ? data.sessions.map((s) => (s.id === session.id ? { ...s, [field]: nextVal } : s))
+          : [
+              ...data.sessions,
+              {
+                id: `opt-${program.id}-${date}`,
+                programId: program.id,
+                zoomAccountId: program.zoomAccountId,
+                date,
+                startTime: program.startTime,
+                endTime: program.endTime,
+                moduleNumber: program.currentModule,
+                sessionNumber: program.currentSession,
+                teacherName: program.teacherName,
+                meetingTitle: null,
+                zoomLink: program.savedZoomLink,
+                linkSentTeacher: field === "linkSentTeacher" ? nextVal : false,
+                linkSentGroup: field === "linkSentGroup" ? nextVal : false,
+                sessionDone: field === "sessionDone" ? nextVal : false,
+                youtubeUploaded: field === "youtubeUploaded" ? nextVal : false,
+                youtubeUrl: null,
+                notes: null,
+              },
+            ];
+        const nextPrevVideos =
+          field === "youtubeUploaded" && nextVal
+            ? data.previousPendingVideos.filter((v) => v.id !== session?.id)
+            : data.previousPendingVideos;
+
+        mutate({ ...data, sessions: nextSessions, previousPendingVideos: nextPrevVideos }, false);
+      }
+
+      try {
+        const res = session && !session.id.startsWith("opt-")
+          ? await fetch(`/api/sessions/${session.id}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ [field]: nextVal }),
+            })
+          : await fetch("/api/sessions", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                programId: program.id,
+                zoomAccountId: program.zoomAccountId,
+                date,
+                startTime: program.startTime,
+                endTime: program.endTime,
+                moduleNumber: program.currentModule,
+                sessionNumber: program.currentSession,
+                teacherName: program.teacherName,
+                zoomLink: program.savedZoomLink,
+                [field]: nextVal,
+              }),
+            });
+
+        if (!res.ok) throw new Error("Error al guardar");
+        mutate();
+      } catch {
+        if (prevData) mutate(prevData, false);
+        showToast("Error al sincronizar");
+      }
+    },
+    [data, mutate, showToast]
+  );
+
+  const handleSaveYoutubeUrl = useCallback(
+    async (program: ProgramDto, session: SessionDto | undefined, date: string, url: string) => {
+      try {
+        if (session) {
+          await fetch(`/api/sessions/${session.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ youtubeUrl: url || null, youtubeUploaded: true }),
+          });
+        } else {
+          await fetch("/api/sessions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              programId: program.id,
+              zoomAccountId: program.zoomAccountId,
+              date,
+              youtubeUrl: url || null,
+              youtubeUploaded: true,
+            }),
+          });
+        }
+        showToast("URL guardada");
+        mutate();
+      } catch {
+        showToast("Error al guardar");
+      }
+    },
+    [mutate, showToast]
+  );
+
+  const handleSaveLink = useCallback(
+    async (program: ProgramDto, session: SessionDto | undefined, date: string, link: string) => {
+      await fetch(`/api/programs/${program.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ savedZoomLink: link }),
+      });
+      if (session) {
+        await fetch(`/api/sessions/${session.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ zoomLink: link }),
+        });
+      }
+      showToast("Enlace guardado");
+      mutate();
+    },
+    [mutate, showToast]
+  );
+
+  const handleAdvance = useCallback(
+    async (programId: string, delta: 1 | -1) => {
+      const res = await fetch(`/api/programs/${programId}/advance`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ delta }),
+      });
+      if (!res.ok) return;
+      const json = await res.json();
+      mutate();
+      if (json.moduleChanged) {
+        setModuleBanner({
+          programId,
+          text: `M${json.currentModule}·S${json.currentSession}`,
+        });
+      }
+    },
+    [mutate]
+  );
+
+  return (
+    <div
+      className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-[720px] flex-col gap-3 px-3 pt-3 pb-24"
+      onTouchStart={(e) => {
+        touchStartX.current = e.touches[0].clientX;
+      }}
+      onTouchEnd={(e) => {
+        if (touchStartX.current !== null && !expandedDate) {
+          const dx = e.changedTouches[0].clientX - touchStartX.current;
+          if (dx > 60) setCenterDate((d) => addDays(d, -1));
+          else if (dx < -60) setCenterDate((d) => addDays(d, 1));
+        }
+        touchStartX.current = null;
+      }}
+    >
+      {/* Cabecera mínima: rango de fechas + flechas + 🎯 */}
+      <header className="flex items-center justify-between px-1">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-label="Día anterior"
+            title="Día anterior (←)"
+            onClick={() => setCenterDate((d) => addDays(d, -1))}
+            className="flex h-11 w-11 items-center justify-center rounded-2xl text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          <span className="font-mono text-sm font-bold tracking-tight text-slate-700 dark:text-slate-200">
+            {formatShortRange(fromDate, toDate)}
+          </span>
+          <button
+            type="button"
+            aria-label="Día siguiente"
+            title="Día siguiente (→)"
+            onClick={() => setCenterDate((d) => addDays(d, 1))}
+            className="flex h-11 w-11 items-center justify-center rounded-2xl text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
+        </div>
+
+        {centerDate !== today && (
+          <button
+            type="button"
+            aria-label="Volver a Hoy"
+            title="Volver a Hoy"
+            onClick={() => setCenterDate(today)}
+            className="flex h-11 items-center gap-1 rounded-2xl bg-indigo-600 px-3 text-xs font-bold text-white shadow-xs hover:bg-indigo-700 cursor-pointer"
+          >
+            <Crosshair className="h-4 w-4" />
+            <span>HOY</span>
+          </button>
+        )}
+      </header>
+
+      {/* Aviso cambio de módulo */}
+      {moduleBanner && (
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+          <span>👤⚠️ {moduleBanner.text}</span>
+          <div className="flex items-center gap-2">
+            <Link
+              href={`/mensajes?programId=${moduleBanner.programId}&category=INICIO_MODULO`}
+              className="inline-flex items-center gap-1 rounded-xl bg-amber-600 px-2.5 py-1.5 text-white"
+            >
+              <Mail className="h-3.5 w-3.5" />
+            </Link>
+            <button
+              type="button"
+              onClick={() => setModuleBanner(null)}
+              className="px-1 font-bold cursor-pointer"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 3 cuadros apilados: AYER · HOY · MAÑANA */}
+      {isLoading && !data ? (
+        <div className="space-y-3">
+          {[0, 1, 2].map((i) => (
+            <div
+              key={i}
+              className="h-44 animate-pulse rounded-3xl border border-slate-200 bg-white/70 dark:border-slate-800 dark:bg-slate-900/70"
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="flex flex-1 flex-col gap-3">
+          {dates.map((d) => (
+            <DayCard
+              key={d}
+              date={d}
+              today={today}
+              nowMinutes={nowMinutes}
+              items={itemsByDate.get(d) ?? []}
+              accounts={data?.accounts ?? []}
+              platforms={data?.platforms ?? []}
+              previousPendingVideos={data?.previousPendingVideos ?? []}
+              programsMap={programsMap}
+              freeCount={d === today ? data?.todayFree?.free?.length : undefined}
+              expanded={expandedDate === d}
+              onExpand={() => setExpandedDate(d)}
+              onCollapse={() => setExpandedDate(null)}
+              onEnsureDate={handleEnsureDate}
+              onToggleSession={handleToggleSession}
+              onSaveYoutubeUrl={handleSaveYoutubeUrl}
+              onAdvance={handleAdvance}
+              onEditProgram={(p) => setEditingProgram(p)}
+              onSaveLink={handleSaveLink}
+              onToast={showToast}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Botón flotante + */}
+      {!expandedDate && <QuickAdd onNewProgram={() => setEditingProgram(null)} />}
+
+      {/* Hoja de edición */}
+      {editingProgram !== undefined && (
+        <EditSheet
+          program={editingProgram}
+          allPrograms={data?.programs ?? []}
+          accounts={data?.accounts ?? []}
+          minBuffer={data?.minBuffer ?? 15}
+          onClose={() => setEditingProgram(undefined)}
+          onSaved={() => {
+            showToast("Guardado");
+            mutate();
+          }}
+        />
+      )}
+
+      {/* Toast mínimo */}
+      {toast && (
+        <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-lg dark:bg-white dark:text-slate-900">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}

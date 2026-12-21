@@ -1,10 +1,22 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import useSWR from "swr";
-import { Plus } from "lucide-react";
-import { TemplatePicker } from "@/components/TemplatePicker";
+import { Check, Copy, MessageCircle, Search } from "lucide-react";
+import clsx from "clsx";
+import { laPazNow } from "@/lib/scheduling";
+import {
+  formatDateEs,
+  formatTimeRange,
+  greeting,
+  officialName,
+  platformUrl,
+  renderTemplate,
+  shortName,
+  whatsappUrl,
+} from "@/lib/text";
+import { vibrateShort } from "@/lib/ui-format";
 import type {
   PlatformServerDto,
   ProgramDto,
@@ -12,17 +24,23 @@ import type {
   WorkspaceSettingsDto,
 } from "@/lib/types";
 
+const CAT_BUTTONS = [
+  { key: "INICIO_MODULO", emoji: "🚀", label: "Inicio" },
+  { key: "CLASE_NO_INICIA", emoji: "🚫", label: "No inicia" },
+  { key: "GRABACION", emoji: "🎥", label: "Grabación" },
+  { key: "ACCESO_PLATAFORMA", emoji: "🔑", label: "Acceso" },
+  { key: "TUTORIALES", emoji: "▶", label: "Tutorial" },
+  { key: "ENLACE_ZOOM", emoji: "🔗", label: "Enlace" },
+];
+
 const fetcher = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : null));
 
-function MensajesContent() {
+function MensajesInner() {
   const searchParams = useSearchParams();
-  const initialProgramId = searchParams.get("programId") || undefined;
-  const initialCategory = searchParams.get("category") || undefined;
+  const initialProgramId = searchParams.get("programId") || "";
+  const initialCategory = searchParams.get("category") || "INICIO_MODULO";
 
-  const { data: templates = [], mutate: mutateTemplates } = useSWR<TemplateDto[]>(
-    "/api/templates",
-    fetcher
-  );
+  const { data: templates = [] } = useSWR<TemplateDto[]>("/api/templates", fetcher);
   const { data: programs = [] } = useSWR<ProgramDto[]>("/api/programs", fetcher);
   const { data: platforms = [] } = useSWR<PlatformServerDto[]>("/api/platforms", fetcher);
   const { data: settingsData } = useSWR<{ workspace?: { settings?: WorkspaceSettingsDto } }>(
@@ -30,118 +48,194 @@ function MensajesContent() {
     fetcher
   );
 
-  const [showNew, setShowNew] = useState(false);
-  const [name, setName] = useState("");
-  const [category, setCategory] = useState("RECORDATORIO");
+  const [category, setCategory] = useState(initialCategory);
   const [variant, setVariant] = useState<"COMPLETO" | "ABREVIADO">("COMPLETO");
-  const [body, setBody] = useState("");
+  const [progQuery, setProgQuery] = useState("");
+  const [selectedProgramId, setSelectedProgramId] = useState(initialProgramId);
+  const [copied, setCopied] = useState(false);
 
-  async function handleCreateTemplate(e: React.FormEvent) {
-    e.preventDefault();
-    const res = await fetch("/api/templates", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, category, variant, body }),
+  const filteredPrograms = useMemo(() => {
+    const q = progQuery.trim().toLowerCase();
+    if (!q) return programs ?? [];
+    return (programs ?? []).filter((p) =>
+      `${p.code ?? ""} ${p.versionRaw ?? ""} ${p.teacherName ?? ""}`.toLowerCase().includes(q)
+    );
+  }, [programs, progQuery]);
+
+  const activeProgram = useMemo(
+    () =>
+      (programs ?? []).find((p) => p.id === selectedProgramId) ??
+      filteredPrograms[0] ??
+      programs?.[0],
+    [programs, selectedProgramId, filteredPrograms]
+  );
+
+  const activeTemplate = useMemo(() => {
+    const list = (templates ?? []).filter((t) => t.category === category);
+    return (
+      list.find((t) => t.variant === variant) ??
+      list[0] ??
+      (templates ?? []).find((t) => t.variant === variant) ??
+      templates?.[0]
+    );
+  }, [templates, category, variant]);
+
+  const now = laPazNow();
+  const domain =
+    platforms?.find((pl) => pl.id === activeProgram?.platformServerId)?.domain ??
+    platforms?.[0]?.domain ??
+    "";
+
+  const rendered = useMemo(() => {
+    if (!activeTemplate) return { text: "", missing: [] as string[] };
+    return renderTemplate(activeTemplate.body, {
+      saludo: greeting(now.minutes),
+      mi_nombre: settingsData?.workspace?.settings?.myName || "",
+      programa_abreviado: activeProgram ? shortName(activeProgram) : "",
+      programa: activeProgram ? officialName(activeProgram) : "",
+      modulo: activeProgram?.currentModule ?? "",
+      sesion: activeProgram?.currentSession ?? "",
+      total_sesiones: activeProgram?.totalSessions ?? "",
+      docente: activeProgram?.teacherName ?? "",
+      fecha: formatDateEs(now.date),
+      hora: activeProgram ? formatTimeRange(activeProgram.startTime, activeProgram.endTime) : "",
+      enlace_zoom: activeProgram?.savedZoomLink ?? "",
+      plataforma: platformUrl(domain, activeProgram?.platformPath),
     });
-    if (res.ok) {
-      setShowNew(false);
-      setName("");
-      setBody("");
-      mutateTemplates();
-    }
+  }, [activeTemplate, activeProgram, settingsData, now.minutes, now.date, domain]);
+
+  async function handleCopy() {
+    if (!rendered.text) return;
+    await navigator.clipboard.writeText(rendered.text);
+    vibrateShort();
+    setCopied(true);
+    setTimeout(() => setCopied(false), 600);
   }
 
+  const parts = rendered.text.split(/(\{\w+\})/g);
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Mensajes y plantillas</h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Elige un programa, revisa las variables resaltadas si falta algún dato, y copia o envía por WhatsApp.
-          </p>
+    <div className="mx-auto max-w-[720px] space-y-4 px-3 pt-3 pb-24">
+      {/* Categorías como botones-ícono + Aa */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-1 gap-1.5 overflow-x-auto pb-1">
+          {CAT_BUTTONS.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              aria-label={c.label}
+              title={c.label}
+              onClick={() => setCategory(c.key)}
+              className={clsx(
+                "flex h-12 min-w-12 shrink-0 items-center justify-center rounded-2xl px-3 text-lg transition-all cursor-pointer",
+                category === c.key
+                  ? "bg-indigo-600 text-white shadow-xs"
+                  : "bg-white text-slate-700 border border-slate-200 dark:border-slate-800 dark:bg-slate-900"
+              )}
+            >
+              <span>{c.emoji}</span>
+            </button>
+          ))}
         </div>
 
         <button
           type="button"
-          onClick={() => setShowNew((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 cursor-pointer"
+          aria-label="Cambiar abreviado/completo"
+          title={variant === "COMPLETO" ? "Completo (tocar para abreviar)" : "Abreviado"}
+          onClick={() => setVariant((v) => (v === "COMPLETO" ? "ABREVIADO" : "COMPLETO"))}
+          className={clsx(
+            "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl font-mono text-sm font-bold cursor-pointer",
+            variant === "ABREVIADO"
+              ? "bg-amber-500 text-white"
+              : "bg-white border border-slate-200 text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+          )}
         >
-          <Plus className="h-4 w-4" />
-          <span>Nueva plantilla</span>
+          Aa
         </button>
       </div>
 
-      {showNew && (
-        <form
-          onSubmit={handleCreateTemplate}
-          className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
-        >
-          <div className="grid gap-3 sm:grid-cols-3">
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Nombre de la plantilla"
-              required
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
-            />
-            <input
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              placeholder="Categoría (ej. INICIO_MODULO)"
-              required
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
-            />
-            <select
-              value={variant}
-              onChange={(e) => setVariant(e.target.value as "COMPLETO" | "ABREVIADO")}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
-            >
-              <option value="COMPLETO">COMPLETO</option>
-              <option value="ABREVIADO">ABREVIADO</option>
-            </select>
-          </div>
-          <textarea
-            rows={4}
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            placeholder="Variables: {saludo}, {mi_nombre}, {programa_abreviado}, {programa}, {modulo}, {sesion}, {total_sesiones}, {docente}, {fecha}, {hora}, {enlace_zoom}, {plataforma}"
-            required
-            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+      {/* Buscador de programa por sigla */}
+      <div className="space-y-2">
+        <div className="relative">
+          <Search className="absolute left-3.5 top-3.5 h-5 w-5 text-slate-400" />
+          <input
+            value={progQuery}
+            onChange={(e) => setProgQuery(e.target.value)}
+            placeholder="Sigla (DEDEM, MIC...)"
+            className="h-12 w-full rounded-2xl border border-slate-200 bg-white pl-11 pr-3 text-sm font-semibold dark:border-slate-800 dark:bg-slate-900"
           />
-          <div className="flex justify-end gap-2">
+        </div>
+        <div className="flex gap-1.5 overflow-x-auto pb-1">
+          {filteredPrograms.slice(0, 12).map((p) => (
             <button
+              key={p.id}
               type="button"
-              onClick={() => setShowNew(false)}
-              className="rounded-xl border px-3 py-1.5 text-xs dark:border-slate-700 cursor-pointer"
+              onClick={() => setSelectedProgramId(p.id)}
+              className={clsx(
+                "shrink-0 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer",
+                activeProgram?.id === p.id
+                  ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                  : "bg-white border border-slate-200 text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+              )}
             >
-              Cancelar
+              {shortName(p)}
             </button>
-            <button
-              type="submit"
-              className="rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white cursor-pointer"
-            >
-              Guardar plantilla
-            </button>
-          </div>
-        </form>
-      )}
+          ))}
+        </div>
+      </div>
 
-      <TemplatePicker
-        templates={templates ?? []}
-        programs={programs ?? []}
-        platforms={platforms ?? []}
-        myName={settingsData?.workspace?.settings?.myName}
-        initialProgramId={initialProgramId}
-        initialCategory={initialCategory}
-      />
+      {/* Texto armado */}
+      <div className="whitespace-pre-wrap rounded-3xl border border-slate-200 bg-white p-4 text-sm leading-relaxed dark:border-slate-800 dark:bg-slate-900">
+        {parts.map((part, i) =>
+          /^\{\w+\}$/.test(part) ? (
+            <mark
+              key={i}
+              className="rounded bg-rose-100 px-1 py-0.5 font-mono text-xs font-bold text-rose-700 dark:bg-rose-900/60 dark:text-rose-200"
+            >
+              {part}
+            </mark>
+          ) : (
+            <span key={i}>{part}</span>
+          )
+        )}
+      </div>
+
+      {/* Acciones 1 toque */}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={handleCopy}
+          aria-label="Copiar mensaje"
+          className={clsx(
+            "flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl text-sm font-bold text-white cursor-pointer transition-colors",
+            copied ? "bg-emerald-600" : "bg-indigo-600 hover:bg-indigo-700"
+          )}
+        >
+          {copied ? <Check className="h-5 w-5" /> : <Copy className="h-5 w-5" />}
+          <span>{copied ? "✓" : "Copiar"}</span>
+        </button>
+
+        <a
+          href={whatsappUrl(
+            activeProgram?.isCoordinator ? activeProgram.contactPhone : null,
+            rendered.text
+          )}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Enviar por WhatsApp"
+          className="flex h-12 w-16 items-center justify-center rounded-2xl bg-emerald-600 text-white hover:bg-emerald-700"
+        >
+          <MessageCircle className="h-5 w-5" />
+        </a>
+      </div>
     </div>
   );
 }
 
 export default function MensajesPage() {
   return (
-    <Suspense fallback={<div className="p-6 text-sm text-slate-500">Cargando plantillas...</div>}>
-      <MensajesContent />
+    <Suspense fallback={<div className="p-4 text-sm text-slate-400">...</div>}>
+      <MensajesInner />
     </Suspense>
   );
 }
