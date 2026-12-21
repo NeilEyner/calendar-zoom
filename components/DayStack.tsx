@@ -13,13 +13,15 @@ import {
   Crosshair,
   Mail,
   Pencil,
-  UserX,
+  Rocket,
+  X,
 } from "lucide-react";
 import clsx from "clsx";
 import { addDays, laPazNow, type Issue, type Slot } from "@/lib/scheduling";
 import { shortName } from "@/lib/text";
 import { formatShortRange } from "@/lib/ui-format";
 import { DayCard } from "./DayCard";
+import { IconButton } from "./IconButton";
 import { EditSheet } from "./EditSheet";
 import { QuickAdd } from "./QuickAdd";
 import type {
@@ -363,7 +365,7 @@ export function DayStack() {
             aria-label="Día anterior"
             title="Día anterior (←)"
             onClick={() => setCenterDate((d) => addDays(d, -1))}
-            className="flex h-11 w-11 items-center justify-center rounded-2xl text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+            className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-700 shadow-xs ring-1 ring-slate-200 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-800 dark:hover:bg-slate-800 cursor-pointer"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
@@ -375,7 +377,7 @@ export function DayStack() {
             aria-label="Día siguiente"
             title="Día siguiente (→)"
             onClick={() => setCenterDate((d) => addDays(d, 1))}
-            className="flex h-11 w-11 items-center justify-center rounded-2xl text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+            className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-700 shadow-xs ring-1 ring-slate-200 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-800 dark:hover:bg-slate-800 cursor-pointer"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
@@ -387,37 +389,39 @@ export function DayStack() {
             aria-label="Volver a Hoy"
             title="Volver a Hoy"
             onClick={() => setCenterDate(today)}
-            className="flex h-11 items-center gap-1 rounded-2xl bg-indigo-600 px-3 text-xs font-bold text-white shadow-xs hover:bg-indigo-700 cursor-pointer"
+            className="flex h-11 items-center gap-1.5 rounded-2xl bg-indigo-600 px-3.5 text-xs font-bold text-white shadow-xs hover:bg-indigo-700 cursor-pointer"
           >
-            <Crosshair className="h-4 w-4" />
+            <Crosshair className="h-5 w-5" />
             <span>HOY</span>
           </button>
         )}
       </header>
 
-      {/* Aviso cambio de módulo (solo íconos) */}
+      {/* Aviso de cambio de módulo */}
       {moduleBanner && (
-        <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
-          <span className="inline-flex items-center gap-1.5">
-            <UserX className="h-4 w-4" />
-            <AlertTriangle className="h-4 w-4" />
-            <span>{moduleBanner.text}</span>
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-2 pl-3 text-sm font-bold text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+        >
+          <span className="inline-flex min-w-0 items-center gap-2">
+            <Rocket className="h-5 w-5 shrink-0" aria-hidden />
+            <span className="truncate">
+              {programsMap.get(moduleBanner.programId)
+                ? shortName(programsMap.get(moduleBanner.programId)!)
+                : "Programa"}{" "}
+              <span className="font-mono">{moduleBanner.text}</span>
+            </span>
           </span>
-          <div className="flex items-center gap-2">
-            <Link
+          <div className="flex shrink-0 items-center gap-1.5">
+            <IconButton
+              icon={Mail}
+              label="Abrir plantilla de inicio de módulo"
+              tone="amber"
+              active
               href={`/mensajes?programId=${moduleBanner.programId}&category=INICIO_MODULO`}
-              aria-label="Abrir plantilla inicio de módulo"
-              className="inline-flex items-center gap-1 rounded-xl bg-amber-600 px-2.5 py-1.5 text-white"
-            >
-              <Mail className="h-3.5 w-3.5" />
-            </Link>
-            <button
-              type="button"
-              onClick={() => setModuleBanner(null)}
-              className="px-1 font-bold cursor-pointer"
-            >
-              ×
-            </button>
+              internal
+            />
+            <IconButton icon={X} label="Cerrar aviso" onClick={() => setModuleBanner(null)} />
           </div>
         </div>
       )}
@@ -509,9 +513,10 @@ export function DayStack() {
                     type="button"
                     aria-label="Editar monografía"
                     onClick={() => setEditingProgram(m)}
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300 cursor-pointer"
+                    title="Editar monografía"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-indigo-100 text-indigo-800 hover:bg-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 cursor-pointer"
                   >
-                    <Pencil className="h-4 w-4" />
+                    <Pencil className="h-5 w-5" />
                   </button>
                 </div>
               ))}
@@ -537,7 +542,11 @@ export function DayStack() {
       )}
 
       {toast && (
-        <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-lg dark:bg-white dark:text-slate-900">
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2.5 text-xs font-bold text-white shadow-lg dark:bg-white dark:text-slate-900"
+        >
           {toast}
         </div>
       )}

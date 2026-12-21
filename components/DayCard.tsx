@@ -45,6 +45,41 @@ interface DayCardProps {
   onToast?: (msg: string) => void;
 }
 
+
+type StatTone = "neutral" | "ok" | "rose" | "amber";
+const STAT_TONE: Record<StatTone, string> = {
+  neutral: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
+  ok: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
+  rose: "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300",
+  amber: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
+};
+
+function Stat({
+  icon: Icon,
+  value,
+  label,
+  tone,
+}: {
+  icon: typeof Calendar;
+  value: number;
+  label: string;
+  tone: StatTone;
+}) {
+  return (
+    <span
+      title={label}
+      aria-label={`${label}: ${value}`}
+      className={clsx(
+        "inline-flex items-center gap-1 rounded-lg px-1.5 py-1 font-mono text-[11px] font-bold",
+        STAT_TONE[tone]
+      )}
+    >
+      <Icon className="h-3.5 w-3.5" />
+      {value}
+    </span>
+  );
+}
+
 export function DayCard({
   date,
   today,
@@ -87,6 +122,12 @@ export function DayCard({
     const link = x.session?.zoomLink ?? x.program.savedZoomLink ?? acc?.fixedLink;
     return !link || !x.session?.linkSentTeacher;
   }).length;
+
+  // Videos: solo urgen en días pasados/hoy. Enlaces: urgen hoy y a futuro.
+  const videoTone: StatTone =
+    pendingVideosCount === 0 ? "ok" : dayKind === "future" ? "neutral" : "rose";
+  const linkTone: StatTone =
+    missingLinksCount === 0 ? "ok" : dayKind === "past" ? "neutral" : "amber";
 
   const nextIdx = useMemo(() => {
     if (dayKind !== "today") return -1;
@@ -151,7 +192,7 @@ export function DayCard({
                 aria-label="Volver a 3 días"
                 title="Volver (Esc)"
                 onClick={onCollapse}
-                className="flex h-12 w-12 items-center justify-center rounded-2xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-800 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 cursor-pointer"
               >
                 <ArrowLeft className="h-6 w-6" />
               </button>
@@ -160,18 +201,12 @@ export function DayCard({
               </span>
             </div>
 
-            <div className="flex items-center gap-3 text-xs font-bold text-slate-500">
-              <span className="inline-flex items-center gap-1">
-                <Calendar className="h-3.5 w-3.5" /> {items.length}
-              </span>
+            <div className="flex items-center gap-1.5">
+              <Stat icon={Calendar} value={items.length} label="Clases" tone="neutral" />
               {!readOnly && (
                 <>
-                  <span className="inline-flex items-center gap-1">
-                    <Video className="h-3.5 w-3.5" /> {pendingVideosCount}
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Link2 className="h-3.5 w-3.5" /> {missingLinksCount}
-                  </span>
+                  <Stat icon={Video} value={pendingVideosCount} label="Videos pendientes" tone={videoTone} />
+                  <Stat icon={Link2} value={missingLinksCount} label="Sin enlace o sin enviar" tone={linkTone} />
                 </>
               )}
             </div>
@@ -207,8 +242,9 @@ export function DayCard({
             )}
 
             {items.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-400 dark:border-slate-800">
-                —
+              <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-slate-300 p-10 text-slate-400 dark:border-slate-700">
+                <Calendar className="h-8 w-8" aria-hidden />
+                <span className="text-sm font-medium">Sin clases</span>
               </div>
             ) : (
               items.map((it, idx) => {
@@ -300,25 +336,14 @@ export function DayCard({
           )}
         </div>
 
-        <div className="flex items-center gap-2.5 font-mono text-[11px] font-bold text-slate-500 dark:text-slate-400">
-          <span title="Clases" className="inline-flex items-center gap-1">
-            <Calendar className="h-3.5 w-3.5" /> {items.length}
-          </span>
+        <div className="flex items-center gap-1">
+          <Stat icon={Calendar} value={items.length} label="Clases" tone="neutral" />
           {!readOnly && (
             <>
-              <span title="Videos pendientes" className="inline-flex items-center gap-1">
-                <Video className="h-3.5 w-3.5" /> {pendingVideosCount}
-              </span>
-              <span title="Sin enlace o sin enviar" className="inline-flex items-center gap-1">
-                <Link2 className="h-3.5 w-3.5" /> {missingLinksCount}
-              </span>
+              <Stat icon={Video} value={pendingVideosCount} label="Videos pendientes" tone={videoTone} />
+              <Stat icon={Link2} value={missingLinksCount} label="Sin enlace o sin enviar" tone={linkTone} />
               {dayKind === "today" && freeCount !== undefined && (
-                <span
-                  title="Cuentas libres ahora"
-                  className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400"
-                >
-                  <Radio className="h-3.5 w-3.5" /> {freeCount}
-                </span>
+                <Stat icon={Radio} value={freeCount} label="Cuentas libres ahora" tone="ok" />
               )}
             </>
           )}
@@ -355,7 +380,9 @@ export function DayCard({
 
       <div className="space-y-1 overflow-y-auto max-h-[220px] lg:max-h-[400px]">
         {items.length === 0 ? (
-          <div className="py-4 text-center text-xs text-slate-400">—</div>
+          <div className="flex items-center justify-center gap-1.5 py-5 text-xs font-medium text-slate-400">
+            <Calendar className="h-4 w-4" aria-hidden /> Sin clases
+          </div>
         ) : (
           visibleCompact.map((it, idx) => {
             const isPast = dayKind === "today" && toMin(it.slot.end) <= nowMinutes;
@@ -394,8 +421,8 @@ export function DayCard({
         )}
 
         {hiddenCount > 0 && (
-          <div className="pt-0.5 text-center font-mono text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
-            +{hiddenCount}
+          <div className="rounded-lg bg-indigo-50 py-1 text-center font-mono text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">
+            +{hiddenCount} más
           </div>
         )}
       </div>

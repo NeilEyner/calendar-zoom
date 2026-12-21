@@ -1,28 +1,31 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
+import { useState, type FormEvent } from "react";
 import {
   CalendarPlus,
   Check,
   CheckCircle2,
+  ClipboardPaste,
   Copy,
   Download,
+  Layers,
   Link2,
   Mail,
   MessageCircle,
   Minus,
   MoreHorizontal,
-  Pencil,
   Phone,
   Plus,
-  UserCheck,
+  Send,
   Users,
   Video,
+  X,
+  type LucideIcon,
 } from "lucide-react";
 import clsx from "clsx";
 import { buildMeetingTitle, googleCalendarUrl, shortName, whatsappUrl } from "@/lib/text";
 import { vibrateShort } from "@/lib/ui-format";
+import { IconButton, copyToClipboard, readFromClipboard } from "./IconButton";
 import type { ProgramDto, SessionDto, ZoomAccountDto } from "@/lib/types";
 
 interface ActionIconsProps {
@@ -36,10 +39,87 @@ interface ActionIconsProps {
     field: "sessionDone" | "youtubeUploaded" | "linkSentTeacher" | "linkSentGroup"
   ) => void;
   onAdvance: (delta: 1 | -1) => void;
-  onEdit: () => void;
+  /** Se edita desde el lápiz de la fila; se conserva por compatibilidad. */
+  onEdit?: () => void;
   onSaveLink: (link: string) => void;
   onSavePhone: (phone: string) => void;
   onToast: (msg: string) => void;
+}
+
+function normalizeLink(raw: string) {
+  const v = raw.trim();
+  if (!v) return "";
+  return /^https?:\/\//i.test(v) ? v : `https://${v}`;
+}
+
+/** Editor rápido: pegar del portapapeles, guardar o cancelar. Enter guarda, Esc cancela. */
+function QuickField({
+  icon: Icon,
+  box,
+  iconColor,
+  type,
+  inputMode,
+  placeholder,
+  ariaLabel,
+  value,
+  onChange,
+  onPaste,
+  onSave,
+  onCancel,
+}: {
+  icon: LucideIcon;
+  box: string;
+  iconColor: string;
+  type: "text" | "tel";
+  inputMode: "url" | "tel";
+  placeholder: string;
+  ariaLabel: string;
+  value: string;
+  onChange: (v: string) => void;
+  onPaste: () => void;
+  onSave: () => void;
+  onCancel: () => void;
+}) {
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    onSave();
+  }
+  return (
+    <form
+      onSubmit={submit}
+      onKeyDown={(e) => e.key === "Escape" && onCancel()}
+      className={clsx("flex flex-wrap items-center gap-2 rounded-2xl border p-2.5", box)}
+    >
+      <div className="relative min-w-0 flex-1 basis-full">
+        <Icon className={clsx("pointer-events-none absolute left-3 top-3.5 h-4 w-4", iconColor)} />
+        <input
+          type={type}
+          inputMode={inputMode}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          aria-label={ariaLabel}
+          autoFocus
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm dark:border-slate-700 dark:bg-slate-900"
+        />
+      </div>
+      <div className="ml-auto flex items-center gap-1.5">
+        <IconButton icon={ClipboardPaste} label="Pegar del portapapeles" tone="sky" onClick={onPaste} />
+        <IconButton icon={X} label="Cancelar" onClick={onCancel} />
+        <button
+          type="submit"
+          aria-label="Guardar"
+          title="Guardar"
+          className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-2xl bg-emerald-600 text-white hover:bg-emerald-700"
+        >
+          <Check className="h-5 w-5" />
+        </button>
+      </div>
+    </form>
+  );
 }
 
 export function ActionIcons({
@@ -51,7 +131,6 @@ export function ActionIcons({
   projectedSession,
   onToggleSession,
   onAdvance,
-  onEdit,
   onSaveLink,
   onSavePhone,
   onToast,
@@ -81,15 +160,34 @@ export function ActionIcons({
 
   async function copyText(key: string, text: string, toastMsg: string) {
     if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
-      vibrateShort();
-      setCopiedKey(key);
-      onToast(toastMsg);
-      setTimeout(() => setCopiedKey(null), 500);
-    } catch {
+    const ok = await copyToClipboard(text);
+    if (!ok) {
       onToast("No se pudo copiar");
+      return;
     }
+    vibrateShort();
+    setCopiedKey(key);
+    onToast(toastMsg);
+    setTimeout(() => setCopiedKey(null), 1200);
+  }
+
+  function openLinkEditor() {
+    setLinkDraft(zoomLink);
+    setPasteOpen(true);
+    setPhoneOpen(false);
+    setMenuOpen(false);
+  }
+
+  function openPhoneEditor() {
+    setPhoneDraft(program.contactPhone ?? "");
+    setPhoneOpen((v) => !v);
+    setPasteOpen(false);
+  }
+
+  async function pasteInto(setter: (v: string) => void) {
+    const t = await readFromClipboard();
+    if (t) setter(t);
+    else onToast("Nada para pegar (o falta permiso)");
   }
 
   const waText = `${shortName(program)} — M${mod ?? "?"}·S${ses ?? "?"} (${start}–${end})${zoomLink ? `\n${zoomLink}` : ""}`;
@@ -104,310 +202,190 @@ export function ActionIcons({
 
   return (
     <div className="relative flex flex-col gap-2" onClick={(e) => e.stopPropagation()}>
-      <div className="flex flex-wrap items-center justify-between gap-1.5">
-        {/* 3 primeros siempre visibles: Copiar título, Copiar/Pegar enlace, WhatsApp + Teléfono */}
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            aria-label="Copiar título Zoom"
-            title="Copiar título Zoom"
-            onClick={() => copyText("title", meetingTitle, "Título copiado")}
-            className={clsx(
-              "flex h-11 w-11 items-center justify-center rounded-2xl transition-colors cursor-pointer",
-              copiedKey === "title"
-                ? "bg-emerald-600 text-white"
-                : "bg-slate-100 text-slate-800 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
-            )}
-          >
-            {copiedKey === "title" ? <Check className="h-5 w-5" /> : <Copy className="h-5 w-5" />}
-          </button>
+      {/* Fila principal: 4 acciones de envío | 2 estados | más */}
+      <div className="grid max-w-md grid-cols-7 gap-1.5">
+        <IconButton
+          icon={copiedKey === "title" ? Check : Copy}
+          label="Copiar título Zoom"
+          tone={copiedKey === "title" ? "emerald" : "slate"}
+          active={copiedKey === "title"}
+          className="w-full"
+          onClick={() => copyText("title", meetingTitle, "Título copiado")}
+        />
 
-          <button
-            type="button"
-            aria-label={zoomLink ? "Copiar enlace Zoom" : "Agregar enlace Zoom"}
-            title={zoomLink ? "Copiar enlace Zoom (doble clic para editar)" : "Sin enlace — tocar para agregar"}
-            onClick={() => {
-              if (zoomLink) {
-                copyText("link", zoomLink, "Enlace copiado");
-              } else {
-                setPasteOpen((v) => !v);
-                setPhoneOpen(false);
-              }
-            }}
-            onDoubleClick={() => {
-              setLinkDraft(zoomLink);
-              setPasteOpen(true);
-              setPhoneOpen(false);
-            }}
-            className={clsx(
-              "flex h-11 w-11 items-center justify-center rounded-2xl transition-colors cursor-pointer",
-              copiedKey === "link"
-                ? "bg-emerald-600 text-white"
-                : zoomLink
-                  ? "bg-slate-100 text-slate-800 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
-                  : "bg-amber-100 text-amber-800 ring-1 ring-amber-400 hover:bg-amber-200 dark:bg-amber-950/70 dark:text-amber-300"
-            )}
-          >
-            {copiedKey === "link" ? <Check className="h-5 w-5" /> : <Link2 className="h-5 w-5" />}
-          </button>
+        <IconButton
+          icon={copiedKey === "link" ? Check : Link2}
+          label={zoomLink ? "Copiar enlace Zoom (doble toque: editar)" : "Falta enlace: tocar para agregar"}
+          tone={copiedKey === "link" ? "emerald" : zoomLink ? "sky" : "amber"}
+          active={copiedKey === "link"}
+          attention={!zoomLink}
+          className="w-full"
+          onClick={() => (zoomLink ? copyText("link", zoomLink, "Enlace copiado") : openLinkEditor())}
+          onDoubleClick={openLinkEditor}
+        />
 
-          <a
-            href={whatsappUrl(program.contactPhone, waText)}
-            target="_blank"
-            rel="noreferrer"
-            aria-label="Abrir WhatsApp"
-            title={program.contactPhone ? `WhatsApp (${program.contactPhone})` : "WhatsApp"}
-            className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-800 hover:bg-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300"
-          >
-            <MessageCircle className="h-5 w-5" />
-          </a>
+        <IconButton
+          icon={MessageCircle}
+          label={program.contactPhone ? `WhatsApp (${program.contactPhone})` : "Abrir WhatsApp"}
+          tone="emerald"
+          href={whatsappUrl(program.contactPhone, waText)}
+          external
+          className="w-full"
+        />
 
-          <button
-            type="button"
-            aria-label={program.contactPhone ? "Editar número docente" : "Agregar número docente"}
-            title={program.contactPhone ? `Tel: ${program.contactPhone}` : "Agregar número"}
-            onClick={() => {
-              setPhoneDraft(program.contactPhone ?? "");
-              setPhoneOpen((v) => !v);
-              setPasteOpen(false);
-            }}
-            className={clsx(
-              "flex h-11 w-11 items-center justify-center rounded-2xl transition-colors cursor-pointer",
-              program.contactPhone
-                ? "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"
-                : "bg-amber-100/70 text-amber-800 hover:bg-amber-200 dark:bg-amber-950/50 dark:text-amber-300"
-            )}
-          >
-            <Phone className="h-5 w-5" />
-          </button>
-        </div>
+        <IconButton
+          icon={Phone}
+          label={program.contactPhone ? `Editar número (${program.contactPhone})` : "Falta número: tocar para agregar"}
+          tone={program.contactPhone ? "slate" : "amber"}
+          attention={!program.contactPhone}
+          active={phoneOpen}
+          className="w-full"
+          onClick={openPhoneEditor}
+        />
 
-        {/* Estados rápidos + Más */}
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            aria-label="Marcar clase realizada"
-            title="Marcar clase realizada"
-            onClick={() => onToggleSession("sessionDone")}
-            className={clsx(
-              "flex h-11 w-11 items-center justify-center rounded-2xl transition-colors cursor-pointer",
-              session?.sessionDone
-                ? "bg-indigo-600 text-white"
-                : "bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400"
-            )}
-          >
-            <CheckCircle2 className="h-5 w-5" />
-          </button>
+        <IconButton
+          icon={CheckCircle2}
+          label={session?.sessionDone ? "Clase realizada (tocar para desmarcar)" : "Marcar clase realizada"}
+          tone="indigo"
+          toggle
+          active={Boolean(session?.sessionDone)}
+          className="w-full"
+          onClick={() => onToggleSession("sessionDone")}
+        />
 
-          <button
-            type="button"
-            aria-label="Marcar video subido a YouTube"
-            title="Marcar video subido a YouTube"
-            onClick={() => onToggleSession("youtubeUploaded")}
-            className={clsx(
-              "flex h-11 w-11 items-center justify-center rounded-2xl transition-colors cursor-pointer",
-              session?.youtubeUploaded
-                ? "bg-rose-600 text-white"
-                : "bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400"
-            )}
-          >
-            <Video className="h-5 w-5" />
-          </button>
+        <IconButton
+          icon={Video}
+          label={session?.youtubeUploaded ? "Video subido (tocar para desmarcar)" : "Marcar video subido a YouTube"}
+          tone="rose"
+          toggle
+          active={Boolean(session?.youtubeUploaded)}
+          className="w-full"
+          onClick={() => onToggleSession("youtubeUploaded")}
+        />
 
-          <button
-            type="button"
-            aria-label="Más acciones"
-            title="Más acciones"
-            onClick={() => setMenuOpen((v) => !v)}
-            className={clsx(
-              "flex h-11 w-11 items-center justify-center rounded-2xl transition-colors cursor-pointer",
-              menuOpen
-                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
-                : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"
-            )}
-          >
-            <MoreHorizontal className="h-5 w-5" />
-          </button>
-        </div>
+        <IconButton
+          icon={MoreHorizontal}
+          label="Más acciones"
+          tone="slate"
+          active={menuOpen}
+          className="w-full"
+          onClick={() => setMenuOpen((v) => !v)}
+        />
       </div>
 
-      {/* Editor rápido de enlace Zoom */}
       {pasteOpen && (
-        <div className="flex items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-2 dark:border-amber-800 dark:bg-amber-950/40">
-          <Link2 className="ml-1 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
-          <input
-            type="url"
-            value={linkDraft}
-            onChange={(e) => setLinkDraft(e.target.value)}
-            placeholder="https://us02web.zoom.us/j/..."
-            className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-            autoFocus
-          />
-          <button
-            type="button"
-            aria-label="Guardar enlace"
-            title="Guardar enlace"
-            onClick={() => {
-              onSaveLink(linkDraft.trim());
-              setPasteOpen(false);
-            }}
-            className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-600 text-white cursor-pointer"
-          >
-            <Check className="h-5 w-5" />
-          </button>
-        </div>
+        <QuickField
+          icon={Link2}
+          box="border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/40"
+          iconColor="text-amber-700 dark:text-amber-300"
+          type="text"
+          inputMode="url"
+          placeholder="Pega el enlace de Zoom"
+          ariaLabel="Enlace de Zoom"
+          value={linkDraft}
+          onChange={setLinkDraft}
+          onPaste={() => pasteInto(setLinkDraft)}
+          onSave={() => {
+            onSaveLink(normalizeLink(linkDraft));
+            setPasteOpen(false);
+          }}
+          onCancel={() => setPasteOpen(false)}
+        />
       )}
 
-      {/* Editor rápido de número de teléfono */}
       {phoneOpen && (
-        <div className="flex items-center gap-2 rounded-2xl border border-indigo-300 bg-indigo-50 p-2 dark:border-indigo-800 dark:bg-indigo-950/40">
-          <Phone className="ml-1 h-4 w-4 shrink-0 text-indigo-700 dark:text-indigo-300" />
-          <input
-            type="tel"
-            inputMode="tel"
-            value={phoneDraft}
-            onChange={(e) => setPhoneDraft(e.target.value)}
-            placeholder="Ej. 60599076"
-            className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-            autoFocus
-          />
-          <button
-            type="button"
-            aria-label="Guardar número"
-            title="Guardar número"
-            onClick={() => {
-              onSavePhone(phoneDraft.trim());
-              setPhoneOpen(false);
-            }}
-            className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-600 text-white cursor-pointer"
-          >
-            <Check className="h-5 w-5" />
-          </button>
-        </div>
+        <QuickField
+          icon={Phone}
+          box="border-indigo-300 bg-indigo-50 dark:border-indigo-800 dark:bg-indigo-950/40"
+          iconColor="text-indigo-700 dark:text-indigo-300"
+          type="tel"
+          inputMode="tel"
+          placeholder="Número del docente (ej. 60599076)"
+          ariaLabel="Número del docente"
+          value={phoneDraft}
+          onChange={setPhoneDraft}
+          onPaste={() => pasteInto(setPhoneDraft)}
+          onSave={() => {
+            onSavePhone(phoneDraft.trim());
+            setPhoneOpen(false);
+          }}
+          onCancel={() => setPhoneOpen(false)}
+        />
       )}
 
-      {/* Menú secundario bajo ⋯ */}
+      {/* Menú secundario */}
       {menuOpen && (
-        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 p-2 dark:border-slate-700 dark:bg-slate-950">
-          <button
-            type="button"
-            aria-label="Editar enlace Zoom"
-            title="Editar enlace Zoom"
-            onClick={() => {
-              setLinkDraft(zoomLink);
-              setPasteOpen(true);
-              setPhoneOpen(false);
-              setMenuOpen(false);
-            }}
-            className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-slate-700 hover:bg-slate-200 dark:bg-slate-900 dark:text-slate-200 cursor-pointer"
-          >
-            <Link2 className="h-5 w-5" />
-          </button>
-
-          <button
-            type="button"
-            aria-label="Enlace enviado al docente"
-            title="Enlace enviado al docente"
+        <div className="grid max-w-md grid-cols-5 gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 p-2 dark:border-slate-700 dark:bg-slate-950">
+          <IconButton
+            icon={Link2}
+            label="Editar enlace Zoom"
+            tone="sky"
+            className="w-full"
+            onClick={openLinkEditor}
+          />
+          <IconButton
+            icon={Send}
+            label={session?.linkSentTeacher ? "Enviado al docente (desmarcar)" : "Marcar enviado al docente"}
+            tone="emerald"
+            toggle
+            active={Boolean(session?.linkSentTeacher)}
+            className="w-full"
             onClick={() => onToggleSession("linkSentTeacher")}
-            className={clsx(
-              "flex h-12 w-12 items-center justify-center rounded-xl cursor-pointer",
-              session?.linkSentTeacher
-                ? "bg-emerald-600 text-white"
-                : "bg-white text-slate-600 dark:bg-slate-900 dark:text-slate-300"
-            )}
-          >
-            <UserCheck className="h-5 w-5" />
-          </button>
-
-          <button
-            type="button"
-            aria-label="Enlace enviado al grupo"
-            title="Enlace enviado al grupo"
+          />
+          <IconButton
+            icon={Users}
+            label={session?.linkSentGroup ? "Enviado al grupo (desmarcar)" : "Marcar enviado al grupo"}
+            tone="violet"
+            toggle
+            active={Boolean(session?.linkSentGroup)}
+            className="w-full"
             onClick={() => onToggleSession("linkSentGroup")}
-            className={clsx(
-              "flex h-12 w-12 items-center justify-center rounded-xl cursor-pointer",
-              session?.linkSentGroup
-                ? "bg-emerald-600 text-white"
-                : "bg-white text-slate-600 dark:bg-slate-900 dark:text-slate-300"
-            )}
-          >
-            <Users className="h-5 w-5" />
-          </button>
-
-          <button
-            type="button"
-            aria-label="Retroceder sesión (-1)"
-            title="Retroceder sesión (-1)"
+          />
+          <IconButton
+            icon={Minus}
+            label="Retroceder sesión (−1)"
+            className="w-full"
             onClick={() => onAdvance(-1)}
-            className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-slate-700 hover:bg-slate-200 dark:bg-slate-900 dark:text-slate-200 cursor-pointer"
-          >
-            <Minus className="h-5 w-5" />
-          </button>
-
-          <button
-            type="button"
-            aria-label="Avanzar sesión (+1)"
-            title="Avanzar sesión (+1)"
+          />
+          <IconButton
+            icon={Plus}
+            label="Avanzar sesión (+1)"
+            tone="indigo"
+            className="w-full"
             onClick={() => onAdvance(1)}
-            className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-slate-700 hover:bg-slate-200 dark:bg-slate-900 dark:text-slate-200 cursor-pointer"
-          >
-            <Plus className="h-5 w-5" />
-          </button>
+          />
 
           {program.sharedGroupKey && (
-            <button
-              type="button"
-              aria-label="Copiar para A y B"
-              title="Copiar enlace para A y B"
+            <IconButton
+              icon={Layers}
+              label="Copiar enlace para grupos A y B"
+              tone="violet"
+              className="w-full"
               onClick={() => copyText("ab", zoomLink || meetingTitle, "Copiado para A y B")}
-              className="flex h-12 px-3 items-center gap-1 rounded-xl bg-violet-100 text-xs font-bold text-violet-800 dark:bg-violet-950 dark:text-violet-200 cursor-pointer"
-            >
-              <Users className="h-4 w-4" />
-              <span>A/B</span>
-            </button>
+            />
           )}
-
-          <a
+          <IconButton
+            icon={CalendarPlus}
+            label="Agregar a Google Calendar"
+            tone="sky"
             href={gcal}
-            target="_blank"
-            rel="noreferrer"
-            aria-label="Agregar a Google Calendar"
-            title="Google Calendar"
-            className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-slate-700 hover:bg-slate-200 dark:bg-slate-900 dark:text-slate-200"
-          >
-            <CalendarPlus className="h-5 w-5" />
-          </a>
-
-          <a
+            external
+            className="w-full"
+          />
+          <IconButton
+            icon={Download}
+            label="Descargar archivo .ics"
             href={`/api/calendar/ics?from=${date}&to=${date}`}
-            aria-label="Descargar .ics"
-            title="Descargar .ics"
-            className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-slate-700 hover:bg-slate-200 dark:bg-slate-900 dark:text-slate-200"
-          >
-            <Download className="h-5 w-5" />
-          </a>
-
-          <Link
+            className="w-full"
+          />
+          <IconButton
+            icon={Mail}
+            label="Abrir plantillas de mensaje"
+            tone="amber"
             href={`/mensajes?programId=${program.id}`}
-            aria-label="Abrir plantillas de mensaje"
-            title="Plantillas de mensaje"
-            className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-slate-700 hover:bg-slate-200 dark:bg-slate-900 dark:text-slate-200"
-          >
-            <Mail className="h-5 w-5" />
-          </Link>
-
-          <button
-            type="button"
-            aria-label="Editar programa o sesión"
-            title="Editar"
-            onClick={() => {
-              setMenuOpen(false);
-              onEdit();
-            }}
-            className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
-          >
-            <Pencil className="h-5 w-5" />
-          </button>
+            internal
+            className="w-full"
+          />
         </div>
       )}
     </div>

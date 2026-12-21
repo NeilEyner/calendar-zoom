@@ -2,16 +2,15 @@
 
 import { useState } from "react";
 import {
-  AlertTriangle,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ClipboardPaste,
   Link2,
   Pencil,
   Phone,
   Send,
   Star,
-  UserX,
-  Users,
   Video,
 } from "lucide-react";
 import clsx from "clsx";
@@ -19,6 +18,7 @@ import { suggestFlag } from "@/lib/progression";
 import { officialName, platformUrl, shortName } from "@/lib/text";
 import { projectSessionForDate, shortTimeRange, shortZoomName } from "@/lib/ui-format";
 import { ActionIcons } from "./ActionIcons";
+import { AlertBadge, IconButton, alertSeverity, readFromClipboard, type AlertKind } from "./IconButton";
 import type { Issue } from "@/lib/scheduling";
 import type { PlatformServerDto, ProgramDto, SessionDto, ZoomAccountDto } from "@/lib/types";
 
@@ -97,116 +97,100 @@ export function ClassRow({
     });
   const barColor = effectiveFlag ? FLAG_BAR[effectiveFlag] : "bg-slate-300 dark:bg-slate-700";
 
-  const needsAttention =
-    (dayKind === "future" && (!zoomLink || !session?.linkSentTeacher)) || missingTeacher;
+  // Alertas: una sola lista, mismos colores e íconos en toda la app
+  const alerts: AlertKind[] = [];
+  if (issueType === "OVERLAP") alerts.push("overlap");
+  else if (issueType) alerts.push("tight");
+  if (missingTeacher) alerts.push("noTeacher");
+  if (!readOnly && dayKind !== "past") {
+    if (!zoomLink) alerts.push("noLink");
+    else if (dayKind === "future" && !session?.linkSentTeacher) alerts.push("notSent");
+  }
+  const severity = alertSeverity(alerts);
 
+  async function pasteYoutube() {
+    const t = await readFromClipboard();
+    if (t) setYtUrl(t);
+    else onToast?.("Nada para pegar (o falta permiso)");
+  }
+
+  /* ------------------------------ COMPACTA ------------------------------ */
   if (compact) {
     return (
       <div
         className={clsx(
-          "relative flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs transition-colors",
-          isPastTime && "opacity-45",
-          isNextClass && "bg-indigo-50 ring-1 ring-indigo-400 dark:bg-indigo-950/60 dark:ring-indigo-600",
-          !isNextClass &&
-            needsAttention &&
-            "bg-amber-50/70 ring-1 ring-amber-300 dark:bg-amber-950/30 dark:ring-amber-800",
-          !isNextClass && !needsAttention && "bg-slate-50/80 dark:bg-slate-800/50"
+          "relative flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs transition-colors",
+          isPastTime && "opacity-50",
+          isNextClass && "bg-indigo-50 ring-2 ring-indigo-400 dark:bg-indigo-950/60 dark:ring-indigo-600",
+          !isNextClass && severity === "danger" && "bg-rose-50 ring-1 ring-rose-300 dark:bg-rose-950/30 dark:ring-rose-800",
+          !isNextClass && severity === "warn" && "bg-amber-50/70 ring-1 ring-amber-300 dark:bg-amber-950/30 dark:ring-amber-800",
+          !isNextClass && severity === "none" && "bg-slate-50 dark:bg-slate-800/50"
         )}
       >
-        <span className={clsx("h-6 w-1 shrink-0 rounded-full", barColor)} />
+        <span className={clsx("h-7 w-1.5 shrink-0 rounded-full", barColor)} />
 
-        <span className="w-10 shrink-0 font-mono text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+        <span className="w-11 shrink-0 font-mono text-[11px] font-bold text-slate-700 dark:text-slate-200">
           {shortTimeRange(start, end)}
         </span>
 
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <span className="truncate font-bold text-slate-900 dark:text-white">
-            {shortName(program)}
-          </span>
+          <span className="truncate font-bold text-slate-900 dark:text-white">{shortName(program)}</span>
           {program.starred && <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" />}
           {program.isCoordinator && (
             <span className="shrink-0 rounded bg-indigo-100 px-1 text-[9px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
               COR
             </span>
           )}
-          {missingTeacher && (
-            <span title="Sin docente — esperar envío / confirmar">
-              <UserX className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-            </span>
-          )}
-          {issueType && (
-            <span title={issueType === "OVERLAP" ? "Choque de horario" : "Colchón < 15 min"}>
-              <AlertTriangle
-                className={clsx(
-                  "h-3.5 w-3.5 shrink-0",
-                  issueType === "OVERLAP" ? "text-rose-600" : "text-orange-500"
-                )}
-              />
-            </span>
-          )}
+          {alerts.map((k) => (
+            <AlertBadge key={k} kind={k} compact />
+          ))}
         </div>
 
-        <span className="shrink-0 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+        <span className="shrink-0 font-mono text-[10px] font-semibold text-slate-500 dark:text-slate-400">
           M{mod ?? "?"}·S{ses ?? "?"}
         </span>
 
         {!readOnly && (
-          <span className="w-8 shrink-0 truncate text-right font-mono text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
+          <span className="w-9 shrink-0 truncate text-right font-mono text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
             {shortZoomName(account?.name)}
           </span>
         )}
 
-        {/* Estados compactos */}
         {dayKind === "past" && !readOnly ? (
           <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              aria-label="Marcar video subido"
-              title="Marcar video subido"
+            <IconButton
+              icon={Video}
+              size="sm"
+              tone="rose"
+              toggle
+              active={Boolean(session?.youtubeUploaded)}
+              label={session?.youtubeUploaded ? "Video subido (desmarcar)" : "Marcar video subido"}
               onClick={() => onToggleSession?.("youtubeUploaded")}
-              className={clsx(
-                "flex h-9 w-11 items-center justify-center rounded-xl transition-colors cursor-pointer",
-                session?.youtubeUploaded
-                  ? "bg-rose-600 text-white"
-                  : "bg-slate-200 text-slate-600 hover:bg-slate-300 dark:bg-slate-700 dark:text-slate-300"
-              )}
-            >
-              <Video className="h-4 w-4" />
-            </button>
+            />
             {onSaveYoutubeUrl && (
-              <button
-                type="button"
-                aria-label="Pegar enlace YouTube"
-                title="Pegar enlace YouTube"
+              <IconButton
+                icon={Link2}
+                size="sm"
+                tone="emerald"
+                toggle
+                active={Boolean(session?.youtubeUrl)}
+                label={session?.youtubeUrl ? "Editar enlace de YouTube" : "Pegar enlace de YouTube"}
                 onClick={() => setYtInputOpen((v) => !v)}
-                className={clsx(
-                  "flex h-9 w-9 items-center justify-center rounded-xl cursor-pointer",
-                  session?.youtubeUrl
-                    ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-                    : "bg-slate-200 text-slate-500 dark:bg-slate-700 dark:text-slate-400"
-                )}
-              >
-                <Link2 className="h-3.5 w-3.5" />
-              </button>
+              />
             )}
           </div>
         ) : (
-          <div className="flex shrink-0 items-center gap-0.5">
+          <div className="flex shrink-0 items-center gap-1" aria-label="Estado">
             {!readOnly && (
               <>
                 <Link2
-                  className={clsx(
-                    "hidden xs:block sm:block h-3 w-3",
-                    zoomLink ? "text-emerald-600" : "text-slate-300 dark:text-slate-600"
-                  )}
+                  className={clsx("hidden h-3.5 w-3.5 sm:block", zoomLink ? "text-sky-600" : "text-amber-500")}
                   aria-label={zoomLink ? "Con enlace" : "Sin enlace"}
                 />
                 <Send
                   className={clsx(
-                    "hidden sm:block h-3 w-3",
-                    session?.linkSentTeacher
-                      ? "text-emerald-600"
-                      : "text-slate-300 dark:text-slate-600"
+                    "hidden h-3.5 w-3.5 sm:block",
+                    session?.linkSentTeacher ? "text-emerald-600" : "text-slate-300 dark:text-slate-600"
                   )}
                   aria-label={session?.linkSentTeacher ? "Enviado a docente" : "Pendiente docente"}
                 />
@@ -214,14 +198,14 @@ export function ClassRow({
             )}
             <CheckCircle2
               className={clsx(
-                "h-3.5 w-3.5",
+                "h-4 w-4",
                 session?.sessionDone ? "text-indigo-600" : "text-slate-300 dark:text-slate-600"
               )}
               aria-label={session?.sessionDone ? "Realizada" : "Pendiente"}
             />
             <Video
               className={clsx(
-                "h-3.5 w-3.5",
+                "h-4 w-4",
                 session?.youtubeUploaded ? "text-rose-600" : "text-slate-300 dark:text-slate-600"
               )}
               aria-label={session?.youtubeUploaded ? "Video subido" : "Sin video"}
@@ -230,94 +214,89 @@ export function ClassRow({
         )}
 
         {ytInputOpen && (
-          <div
-            className="absolute right-0 top-11 z-20 flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+          <form
+            className="absolute right-0 top-full z-20 mt-1 flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900"
             onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              onSaveYoutubeUrl?.(ytUrl.trim());
+              setYtInputOpen(false);
+            }}
           >
             <input
-              type="url"
+              type="text"
+              inputMode="url"
               value={ytUrl}
               onChange={(e) => setYtUrl(e.target.value)}
-              placeholder="URL YouTube"
-              className="w-44 rounded-lg border border-slate-200 px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950"
+              placeholder="Enlace de YouTube"
+              aria-label="Enlace de YouTube"
+              autoFocus
+              className="h-10 w-44 rounded-xl border border-slate-200 px-3 text-xs dark:border-slate-700 dark:bg-slate-950"
             />
+            <IconButton icon={ClipboardPaste} size="sm" tone="sky" label="Pegar del portapapeles" onClick={pasteYoutube} />
             <button
-              type="button"
-              aria-label="Guardar URL YouTube"
-              onClick={() => {
-                onSaveYoutubeUrl?.(ytUrl.trim());
-                setYtInputOpen(false);
-              }}
-              className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white cursor-pointer"
+              type="submit"
+              aria-label="Guardar enlace de YouTube"
+              title="Guardar"
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl bg-emerald-600 text-white hover:bg-emerald-700"
             >
-              <Check className="h-3.5 w-3.5" />
+              <Check className="h-4 w-4" />
             </button>
-          </div>
+          </form>
         )}
       </div>
     );
   }
 
-  // Vista expandida
+  /* ------------------------------ EXPANDIDA ------------------------------ */
   return (
     <article
-      onClick={() => setDetailOpen((v) => !v)}
       className={clsx(
-        "relative flex gap-3 rounded-2xl border p-3.5 transition-all cursor-pointer",
+        "relative flex gap-3 rounded-2xl border p-3.5 transition-all",
         isPastTime && "opacity-60",
         isNextClass
-          ? "border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/30"
-          : needsAttention
-            ? "border-amber-300 bg-amber-50/40 dark:border-amber-800 dark:bg-amber-950/20"
-            : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+          ? "border-indigo-500 bg-indigo-50/60 shadow-sm dark:bg-indigo-950/30"
+          : severity === "danger"
+            ? "border-rose-300 bg-rose-50/50 dark:border-rose-900 dark:bg-rose-950/20"
+            : severity === "warn"
+              ? "border-amber-300 bg-amber-50/40 dark:border-amber-800 dark:bg-amber-950/20"
+              : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
       )}
     >
       <div className={clsx("w-1.5 shrink-0 rounded-full", barColor)} />
 
-      <div className="min-w-0 flex-1 space-y-2.5">
+      <div className="min-w-0 flex-1 space-y-3">
         <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="font-mono text-sm font-bold text-slate-600 dark:text-slate-300">
                 {shortTimeRange(start, end)}
               </span>
               <span className="text-base font-extrabold text-slate-900 dark:text-white">
                 {shortName(program)}
               </span>
-              <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold dark:bg-slate-800">
-                M{mod ?? "?"}·S{ses ?? "?"}/{program.totalSessions}
-              </span>
-              {!readOnly && (
-                <span className="font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                  {shortZoomName(account?.name)}
-                </span>
-              )}
-              {program.starred && <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />}
+              {program.starred && <Star className="h-4 w-4 fill-amber-400 text-amber-400" aria-label="Destacado" />}
               {program.isCoordinator && (
                 <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
                   COR
                 </span>
               )}
-              {missingTeacher && (
-                <span
-                  title="Sin docente — esperar confirmación"
-                  className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-300"
-                >
-                  <UserX className="h-3 w-3" />
-                  <span>Esperar</span>
+              {isNextClass && (
+                <span className="rounded-lg bg-indigo-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                  Próxima
                 </span>
-              )}
-              {issueType && (
-                <AlertTriangle
-                  className={clsx(
-                    "h-4 w-4",
-                    issueType === "OVERLAP" ? "text-rose-600" : "text-orange-500"
-                  )}
-                />
               )}
             </div>
 
-            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+              <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                M{mod ?? "?"}·S{ses ?? "?"}/{program.totalSessions}
+              </span>
+              {!readOnly && (
+                <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                  {shortZoomName(account?.name)}
+                </span>
+              )}
               <span className="truncate">{teacher || "Sin docente"}</span>
               {!readOnly && program.contactPhone && (
                 <span className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-600 dark:text-slate-300">
@@ -328,23 +307,32 @@ export function ClassRow({
             </div>
           </div>
 
-          {!readOnly && onEdit && (
-            <button
-              type="button"
-              aria-label="Editar"
-              title="Editar"
-              onClick={(e) => {
-                e.stopPropagation();
-                onEdit();
-              }}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-white cursor-pointer"
-            >
-              <Pencil className="h-4 w-4" />
-            </button>
+          {!readOnly && (
+            <div className="flex shrink-0 items-center gap-1">
+              <IconButton
+                icon={ChevronDown}
+                size="sm"
+                label={detailOpen ? "Ocultar detalle" : "Ver detalle"}
+                active={detailOpen}
+                className={clsx(detailOpen && "[&>svg]:rotate-180")}
+                onClick={() => setDetailOpen((v) => !v)}
+              />
+              {onEdit && (
+                <IconButton icon={Pencil} size="sm" tone="indigo" label="Editar programa" onClick={onEdit} />
+              )}
+            </div>
           )}
         </div>
 
-        {!readOnly && onToggleSession && onAdvance && onEdit && onSaveLink && onSavePhone && onToast && (
+        {alerts.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Alertas">
+            {alerts.map((k) => (
+              <AlertBadge key={k} kind={k} />
+            ))}
+          </div>
+        )}
+
+        {!readOnly && onToggleSession && onAdvance && onSaveLink && onSavePhone && onToast && (
           <ActionIcons
             program={program}
             session={session}
@@ -362,10 +350,10 @@ export function ClassRow({
         )}
 
         {readOnly && (
-          <div className="flex items-center gap-3 text-xs">
+          <div className="flex items-center gap-2 text-xs">
             <span
               className={clsx(
-                "inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium",
+                "inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold",
                 session?.sessionDone
                   ? "bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200"
                   : "bg-slate-100 text-slate-500 dark:bg-slate-800"
@@ -376,7 +364,7 @@ export function ClassRow({
             </span>
             <span
               className={clsx(
-                "inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium",
+                "inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold",
                 session?.youtubeUploaded
                   ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200"
                   : "bg-slate-100 text-slate-500 dark:bg-slate-800"
@@ -389,13 +377,10 @@ export function ClassRow({
         )}
 
         {detailOpen && !readOnly && (
-          <div
-            className="space-y-1.5 border-t border-slate-100 pt-2.5 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {program.fullName && <p className="font-medium">{officialName(program)}</p>}
+          <div className="space-y-1.5 border-t border-slate-200 pt-3 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300">
+            {program.fullName && <p className="font-semibold">{officialName(program)}</p>}
             {platform && (
-              <p>
+              <p className="break-all">
                 <a
                   href={platformUrl(platform.domain, program.platformPath)}
                   target="_blank"
@@ -411,34 +396,9 @@ export function ClassRow({
             )}
             {program.generalNotes && <p className="whitespace-pre-wrap">{program.generalNotes}</p>}
             {session?.notes && <p className="italic">{session.notes}</p>}
-            <div className="flex flex-wrap gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => onToggleSession?.("linkSentTeacher")}
-                className={clsx(
-                  "inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium cursor-pointer",
-                  session?.linkSentTeacher
-                    ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-                    : "bg-slate-100 text-slate-600 dark:bg-slate-800"
-                )}
-              >
-                <Send className="h-3.5 w-3.5" />
-                <span>Docente</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onToggleSession?.("linkSentGroup")}
-                className={clsx(
-                  "inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium cursor-pointer",
-                  session?.linkSentGroup
-                    ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-                    : "bg-slate-100 text-slate-600 dark:bg-slate-800"
-                )}
-              >
-                <Users className="h-3.5 w-3.5" />
-                <span>Grupo</span>
-              </button>
-            </div>
+            {!program.fullName && !platform && !program.generalNotes && !session?.notes && (
+              <p className="text-slate-400">Sin notas ni detalles.</p>
+            )}
           </div>
         )}
       </div>

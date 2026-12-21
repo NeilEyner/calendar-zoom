@@ -2,11 +2,11 @@
 
 import { useMemo, useRef, useState } from "react";
 import useSWR from "swr";
-import { ChevronLeft, ChevronRight, Crosshair } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, Crosshair } from "lucide-react";
 import clsx from "clsx";
 import { addDays, laPazNow, mondayOf, toMin, type Issue, type Slot } from "@/lib/scheduling";
 import { suggestFlag } from "@/lib/progression";
-import { shortZoomName } from "@/lib/ui-format";
+import { formatShortRange, shortZoomName } from "@/lib/ui-format";
 import { DayCard } from "./DayCard";
 import { EditSheet } from "./EditSheet";
 import type { PlatformServerDto, ProgramDto, SessionDto, ZoomAccountDto } from "@/lib/types";
@@ -55,6 +55,18 @@ export function WeekGrid() {
   const accMap = useMemo(() => new Map((data?.accounts ?? []).map((a) => [a.id, a])), [data?.accounts]);
   const sessMap = useMemo(() => new Map((data?.sessions ?? []).map((s) => [`${s.programId}|${s.date}`, s])), [data?.sessions]);
 
+  // Agrupa una sola vez los bloques por día y hora (evita filtrar 112 veces por render)
+  const slotsByCell = useMemo(() => {
+    const m = new Map<string, Slot[]>();
+    for (const s of data?.slots ?? []) {
+      const key = `${s.date}|${Math.floor(toMin(s.start) / 60)}`;
+      const list = m.get(key);
+      if (list) list.push(s);
+      else m.set(key, [s]);
+    }
+    return m;
+  }, [data?.slots]);
+
   const overlapIds = useMemo(() => {
     const set = new Set<string>();
     for (const iss of data?.issues ?? []) {
@@ -97,18 +109,20 @@ export function WeekGrid() {
             type="button"
             aria-label="Semana anterior"
             onClick={() => setWeekMonday((w) => addDays(w, -7))}
-            className="flex h-11 w-11 items-center justify-center rounded-2xl hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+            title="Semana anterior"
+            className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-700 shadow-xs ring-1 ring-slate-200 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-800 dark:hover:bg-slate-800 cursor-pointer"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
           <span className="font-mono text-sm font-bold">
-            {weekMonday.slice(5)} → {addDays(weekMonday, 6).slice(5)}
+            {formatShortRange(weekMonday, addDays(weekMonday, 6))}
           </span>
           <button
             type="button"
             aria-label="Semana siguiente"
             onClick={() => setWeekMonday((w) => addDays(w, 7))}
-            className="flex h-11 w-11 items-center justify-center rounded-2xl hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+            title="Semana siguiente"
+            className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-700 shadow-xs ring-1 ring-slate-200 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-800 dark:hover:bg-slate-800 cursor-pointer"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
@@ -119,9 +133,10 @@ export function WeekGrid() {
             type="button"
             aria-label="Semana actual"
             onClick={() => setWeekMonday(mondayOf(today))}
-            className="flex h-11 items-center gap-1 rounded-2xl bg-indigo-600 px-3 text-xs font-bold text-white cursor-pointer"
+            title="Ir a la semana actual"
+            className="flex h-11 items-center gap-1.5 rounded-2xl bg-indigo-600 px-3.5 text-xs font-bold text-white shadow-xs hover:bg-indigo-700 cursor-pointer"
           >
-            <Crosshair className="h-4 w-4" />
+            <Crosshair className="h-5 w-5" />
             <span>HOY</span>
           </button>
         )}
@@ -142,15 +157,17 @@ export function WeekGrid() {
                   key={d}
                   type="button"
                   onClick={() => setExpandedDate(d)}
+                  aria-label={`Ver el día ${d}`}
+                  title={`Ver el día ${d}`}
                   className={clsx(
-                    "py-2 text-center text-[11px] font-bold cursor-pointer transition-colors",
+                    "py-2 text-center text-xs font-bold cursor-pointer transition-colors",
                     isToday
                       ? "bg-indigo-600 text-white"
-                      : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                      : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
                   )}
                 >
                   <div>{DAY_LABELS[i]}</div>
-                  <div className="font-mono text-[10px] opacity-80">{d.slice(8)}</div>
+                  <div className="font-mono text-[11px] opacity-80">{d.slice(8)}</div>
                 </button>
               );
             })}
@@ -159,17 +176,19 @@ export function WeekGrid() {
           {/* Filas de horas */}
           <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
             {HOURS.map((h) => (
-              <div key={h} className="grid grid-cols-[28px_repeat(7,minmax(0,1fr))] min-h-[34px]">
-                <div className="flex items-start justify-center pt-1 font-mono text-[10px] text-slate-400">
+              <div key={h} className="grid grid-cols-[28px_repeat(7,minmax(0,1fr))] min-h-[42px]">
+                <div
+                  className={clsx(
+                    "flex items-start justify-center pt-1 font-mono text-[10px]",
+                    data && h === Math.floor(data.nowMinutes / 60)
+                      ? "font-bold text-indigo-600 dark:text-indigo-400"
+                      : "text-slate-400"
+                  )}
+                >
                   {String(h).padStart(2, "0")}
                 </div>
                 {days.map((d) => {
-                  const hourSlots = (data?.slots ?? []).filter(
-                    (s) =>
-                      s.date === d &&
-                      toMin(s.start) >= h * 60 &&
-                      toMin(s.start) < (h + 1) * 60
-                  );
+                  const hourSlots = slotsByCell.get(`${d}|${h}`) ?? [];
                   return (
                     <div
                       key={d}
@@ -200,15 +219,19 @@ export function WeekGrid() {
                           <button
                             key={sl.id}
                             type="button"
-                            title={`${p.code ?? ""} (${sl.start}-${sl.end})`}
+                            title={`${p.code ?? ""} ${sl.start}-${sl.end}${isOver ? " · Choque de horario" : ""}`}
+                            aria-label={`Editar ${p.code ?? "programa"} ${sl.start} a ${sl.end}${isOver ? ", choque de horario" : ""}`}
                             onClick={() => setEditingProgram(p)}
                             className={clsx(
-                              "w-full rounded px-1 py-0.5 text-left text-[9px] font-bold leading-tight cursor-pointer truncate",
+                              "relative w-full rounded-md px-1 py-1 text-left text-[10px] font-bold leading-tight cursor-pointer truncate",
                               colorClass
                             )}
                           >
-                            <div className="truncate">{p.code ?? "?"}</div>
-                            <div className="truncate font-mono text-[8px] opacity-85">
+                            {isOver && (
+                              <AlertTriangle className="absolute right-0.5 top-0.5 h-3 w-3" aria-hidden />
+                            )}
+                            <div className="truncate pr-3">{p.code ?? "?"}</div>
+                            <div className="truncate font-mono text-[9px] opacity-90">
                               {shortZoomName(acc?.name)}
                             </div>
                           </button>
@@ -220,6 +243,24 @@ export function WeekGrid() {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* Leyenda: color de la barra = semáforo de avance */}
+      {!isLoading && (
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />
+            <span className="h-2.5 w-2.5 rounded-sm bg-amber-400" />
+            <span className="h-2.5 w-2.5 rounded-sm bg-orange-500" />
+            <span className="h-2.5 w-2.5 rounded-sm bg-rose-500" />
+            Avance del módulo
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <AlertTriangle className="h-3 w-3 text-rose-600" aria-hidden />
+            Choque de horario
+          </span>
+          <span>Toca un día para verlo completo</span>
         </div>
       )}
 
