@@ -133,7 +133,7 @@ export function WeekGrid() {
       ) : (
         <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
           {/* Encabezado 7 días */}
-          <div className="grid grid-cols-[32px_repeat(7,1fr)] border-b border-slate-200 dark:border-slate-800">
+          <div className="grid grid-cols-[28px_repeat(7,minmax(0,1fr))] border-b border-slate-200 dark:border-slate-800">
             <div />
             {days.map((d, i) => {
               const isToday = d === today;
@@ -159,7 +159,7 @@ export function WeekGrid() {
           {/* Filas de horas */}
           <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
             {HOURS.map((h) => (
-              <div key={h} className="grid grid-cols-[32px_repeat(7,1fr)] min-h-[34px]">
+              <div key={h} className="grid grid-cols-[28px_repeat(7,minmax(0,1fr))] min-h-[34px]">
                 <div className="flex items-start justify-center pt-1 font-mono text-[10px] text-slate-400">
                   {String(h).padStart(2, "0")}
                 </div>
@@ -174,7 +174,7 @@ export function WeekGrid() {
                     <div
                       key={d}
                       className={clsx(
-                        "border-l border-slate-100 p-0.5 space-y-0.5 dark:border-slate-800/70",
+                        "min-w-0 overflow-hidden border-l border-slate-100 p-0.5 space-y-0.5 dark:border-slate-800/70",
                         d === today && "bg-indigo-50/30 dark:bg-indigo-950/15"
                       )}
                     >

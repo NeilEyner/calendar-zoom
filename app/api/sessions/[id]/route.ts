@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { sessions } from "@/db/schema";
+import { programs, sessions } from "@/db/schema";
 import { handleApiError, requireSession, scoped } from "@/lib/workspace";
+import { advance } from "@/lib/progression";
 
 const patchSessionSchema = z.object({
   zoomAccountId: z.string().uuid().nullable().optional(),
@@ -32,6 +33,16 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       return NextResponse.json({ error: "Datos de sesión inválidos" }, { status: 400 });
     }
 
+    const [existing] = await db
+      .select()
+      .from(sessions)
+      .where(scoped(sessions, session.workspaceId, eq(sessions.id, id)))
+      .limit(1);
+
+    if (!existing) {
+      return NextResponse.json({ error: "Sesión no encontrada" }, { status: 404 });
+    }
+
     const [updated] = await db
       .update(sessions)
       .set({
@@ -41,10 +52,49 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       .where(scoped(sessions, session.workspaceId, eq(sessions.id, id)))
       .returning();
 
-    if (!updated) {
-      return NextResponse.json({ error: "Sesión no encontrada" }, { status: 404 });
+    // Si se marca como realizada por primera vez, avanzar sesión (y módulo/docente si termina)
+    let moduleChanged = false;
+    let nextModule: number | null = null;
+    let nextSession: number | null = null;
+
+    if (parsed.data.sessionDone === true && !existing.sessionDone) {
+      const [prog] = await db
+        .select()
+        .from(programs)
+        .where(scoped(programs, session.workspaceId, eq(programs.id, existing.programId)))
+        .limit(1);
+
+      if (prog) {
+        const res = advance(
+          {
+            currentModule: prog.currentModule,
+            currentSession: prog.currentSession,
+            totalSessions: prog.totalSessions,
+          },
+          1
+        );
+        moduleChanged = res.moduleChanged;
+        nextModule = res.currentModule;
+        nextSession = res.currentSession;
+
+        await db
+          .update(programs)
+          .set({
+            currentModule: res.currentModule,
+            currentSession: res.currentSession,
+            ...(res.moduleChanged ? { pendingTeacherUpdate: true, teacherName: null } : {}),
+            updatedAt: new Date(),
+          })
+          .where(scoped(programs, session.workspaceId, eq(programs.id, prog.id)));
+      }
     }
-    return NextResponse.json(updated);
+
+    return NextResponse.json({
+      ...updated,
+      moduleChanged,
+      nextModule,
+      nextSession,
+    });
   } catch (err) {
     return handleApiError(err);
   }

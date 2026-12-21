@@ -115,7 +115,7 @@ export function ClassRow({
       >
         <span className={clsx("h-6 w-1 shrink-0 rounded-full", barColor)} />
 
-        <span className="w-12 shrink-0 font-mono text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+        <span className="w-10 shrink-0 font-mono text-[11px] font-semibold text-slate-600 dark:text-slate-300">
           {shortTimeRange(start, end)}
         </span>
 
@@ -146,12 +146,12 @@ export function ClassRow({
           )}
         </div>
 
-        <span className="shrink-0 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+        <span className="shrink-0 font-mono text-[10px] text-slate-500 dark:text-slate-400">
           M{mod ?? "?"}·S{ses ?? "?"}
         </span>
 
         {!readOnly && (
-          <span className="w-9 shrink-0 truncate text-right font-mono text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
+          <span className="w-8 shrink-0 truncate text-right font-mono text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
             {shortZoomName(account?.name)}
           </span>
         )}
@@ -191,19 +191,19 @@ export function ClassRow({
             )}
           </div>
         ) : (
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-0.5">
             {!readOnly && (
               <>
                 <Link2
                   className={clsx(
-                    "h-3.5 w-3.5",
+                    "hidden xs:block sm:block h-3 w-3",
                     zoomLink ? "text-emerald-600" : "text-slate-300 dark:text-slate-600"
                   )}
                   aria-label={zoomLink ? "Con enlace" : "Sin enlace"}
                 />
                 <Send
                   className={clsx(
-                    "h-3.5 w-3.5",
+                    "hidden sm:block h-3 w-3",
                     session?.linkSentTeacher
                       ? "text-emerald-600"
                       : "text-slate-300 dark:text-slate-600"

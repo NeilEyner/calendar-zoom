@@ -46,6 +46,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
         currentSession: res.currentSession,
         pendingTeacherUpdate:
           res.moduleChanged && parsed.data.delta === 1 ? true : program.pendingTeacherUpdate,
+        ...(res.moduleChanged && parsed.data.delta === 1 ? { teacherName: null } : {}),
         updatedAt: new Date(),
       })
       .where(scoped(programs, session.workspaceId, eq(programs.id, id)))

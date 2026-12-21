@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
-import { asc, eq, gte, lte } from "drizzle-orm";
+import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { sessions } from "@/db/schema";
+import { programs, sessions } from "@/db/schema";
 import { handleApiError, requireSession, scoped } from "@/lib/workspace";
+import { advance } from "@/lib/progression";
 
 export async function GET(req: Request) {
   try {
@@ -60,6 +61,18 @@ export async function POST(req: Request) {
     }
 
     const d = parsed.data;
+    const [existing] = await db
+      .select({ sessionDone: sessions.sessionDone })
+      .from(sessions)
+      .where(
+        scoped(
+          sessions,
+          session.workspaceId,
+          and(eq(sessions.programId, d.programId), eq(sessions.date, d.date))
+        )
+      )
+      .limit(1);
+
     const [upserted] = await db
       .insert(sessions)
       .values({
@@ -103,7 +116,46 @@ export async function POST(req: Request) {
       })
       .returning();
 
-    return NextResponse.json(upserted, { status: 201 });
+    let moduleChanged = false;
+    let nextModule: number | null = null;
+    let nextSession: number | null = null;
+
+    if (d.sessionDone === true && !existing?.sessionDone) {
+      const [prog] = await db
+        .select()
+        .from(programs)
+        .where(scoped(programs, session.workspaceId, eq(programs.id, d.programId)))
+        .limit(1);
+
+      if (prog) {
+        const res = advance(
+          {
+            currentModule: prog.currentModule,
+            currentSession: prog.currentSession,
+            totalSessions: prog.totalSessions,
+          },
+          1
+        );
+        moduleChanged = res.moduleChanged;
+        nextModule = res.currentModule;
+        nextSession = res.currentSession;
+
+        await db
+          .update(programs)
+          .set({
+            currentModule: res.currentModule,
+            currentSession: res.currentSession,
+            ...(res.moduleChanged ? { pendingTeacherUpdate: true, teacherName: null } : {}),
+            updatedAt: new Date(),
+          })
+          .where(scoped(programs, session.workspaceId, eq(programs.id, prog.id)));
+      }
+    }
+
+    return NextResponse.json(
+      { ...upserted, moduleChanged, nextModule, nextSession },
+      { status: 201 }
+    );
   } catch (err) {
     return handleApiError(err);
   }

@@ -240,6 +240,13 @@ export function DayStack() {
               });
 
         if (!res.ok) throw new Error("Error al guardar");
+        const json = await res.json();
+        if (json?.moduleChanged) {
+          setModuleBanner({
+            programId: program.id,
+            text: `M${json.nextModule}·S${json.nextSession}`,
+          });
+        }
         mutate();
       } catch {
         if (prevData) mutate(prevData, false);

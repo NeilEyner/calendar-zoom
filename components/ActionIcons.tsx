@@ -104,8 +104,8 @@ export function ActionIcons({
 
   return (
     <div className="relative flex flex-col gap-2" onClick={(e) => e.stopPropagation()}>
-      <div className="flex items-center justify-between gap-1">
-        {/* 3 primeros siempre visibles: Copiar título, Copiar/Pegar enlace, WhatsApp */}
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        {/* 3 primeros siempre visibles: Copiar título, Copiar/Pegar enlace, WhatsApp + Teléfono */}
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -113,7 +113,7 @@ export function ActionIcons({
             title="Copiar título Zoom"
             onClick={() => copyText("title", meetingTitle, "Título copiado")}
             className={clsx(
-              "flex h-12 w-12 items-center justify-center rounded-2xl transition-colors cursor-pointer",
+              "flex h-11 w-11 items-center justify-center rounded-2xl transition-colors cursor-pointer",
               copiedKey === "title"
                 ? "bg-emerald-600 text-white"
                 : "bg-slate-100 text-slate-800 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
@@ -140,7 +140,7 @@ export function ActionIcons({
               setPhoneOpen(false);
             }}
             className={clsx(
-              "flex h-12 w-12 items-center justify-center rounded-2xl transition-colors cursor-pointer",
+              "flex h-11 w-11 items-center justify-center rounded-2xl transition-colors cursor-pointer",
               copiedKey === "link"
                 ? "bg-emerald-600 text-white"
                 : zoomLink
@@ -157,7 +157,7 @@ export function ActionIcons({
             rel="noreferrer"
             aria-label="Abrir WhatsApp"
             title={program.contactPhone ? `WhatsApp (${program.contactPhone})` : "WhatsApp"}
-            className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-800 hover:bg-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300"
+            className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-800 hover:bg-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300"
           >
             <MessageCircle className="h-5 w-5" />
           </a>
@@ -172,7 +172,7 @@ export function ActionIcons({
               setPasteOpen(false);
             }}
             className={clsx(
-              "flex h-12 w-12 items-center justify-center rounded-2xl transition-colors cursor-pointer",
+              "flex h-11 w-11 items-center justify-center rounded-2xl transition-colors cursor-pointer",
               program.contactPhone
                 ? "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"
                 : "bg-amber-100/70 text-amber-800 hover:bg-amber-200 dark:bg-amber-950/50 dark:text-amber-300"
@@ -190,7 +190,7 @@ export function ActionIcons({
             title="Marcar clase realizada"
             onClick={() => onToggleSession("sessionDone")}
             className={clsx(
-              "flex h-12 w-12 items-center justify-center rounded-2xl transition-colors cursor-pointer",
+              "flex h-11 w-11 items-center justify-center rounded-2xl transition-colors cursor-pointer",
               session?.sessionDone
                 ? "bg-indigo-600 text-white"
                 : "bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400"
@@ -205,7 +205,7 @@ export function ActionIcons({
             title="Marcar video subido a YouTube"
             onClick={() => onToggleSession("youtubeUploaded")}
             className={clsx(
-              "flex h-12 w-12 items-center justify-center rounded-2xl transition-colors cursor-pointer",
+              "flex h-11 w-11 items-center justify-center rounded-2xl transition-colors cursor-pointer",
               session?.youtubeUploaded
                 ? "bg-rose-600 text-white"
                 : "bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400"
@@ -220,7 +220,7 @@ export function ActionIcons({
             title="Más acciones"
             onClick={() => setMenuOpen((v) => !v)}
             className={clsx(
-              "flex h-12 w-12 items-center justify-center rounded-2xl transition-colors cursor-pointer",
+              "flex h-11 w-11 items-center justify-center rounded-2xl transition-colors cursor-pointer",
               menuOpen
                 ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
                 : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"
