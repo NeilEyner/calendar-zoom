@@ -6,7 +6,9 @@ import {
   CheckCircle2,
   ChevronDown,
   ClipboardPaste,
+  Copy,
   Link2,
+  MessageCircle,
   Pencil,
   Phone,
   Send,
@@ -15,10 +17,17 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import { suggestFlag } from "@/lib/progression";
-import { officialName, platformUrl, shortName } from "@/lib/text";
-import { projectSessionForDate, shortTimeRange, shortZoomName } from "@/lib/ui-format";
+import { buildMeetingTitle, officialName, platformUrl, shortName, whatsappUrl } from "@/lib/text";
+import { projectSessionForDate, shortTimeRange, shortZoomName, vibrateShort } from "@/lib/ui-format";
 import { ActionIcons } from "./ActionIcons";
-import { AlertBadge, IconButton, alertSeverity, readFromClipboard, type AlertKind } from "./IconButton";
+import {
+  AlertBadge,
+  IconButton,
+  alertSeverity,
+  copyToClipboard,
+  readFromClipboard,
+  type AlertKind,
+} from "./IconButton";
 import type { Issue } from "@/lib/scheduling";
 import type { PlatformServerDto, ProgramDto, SessionDto, ZoomAccountDto } from "@/lib/types";
 
@@ -77,6 +86,7 @@ export function ClassRow({
   const [detailOpen, setDetailOpen] = useState(false);
   const [ytInputOpen, setYtInputOpen] = useState(false);
   const [ytUrl, setYtUrl] = useState(session?.youtubeUrl ?? "");
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const start = session?.startTime ?? program.startTime;
   const end = session?.endTime ?? program.endTime;
@@ -115,11 +125,41 @@ export function ClassRow({
   }
 
   /* ------------------------------ COMPACTA ------------------------------ */
+  const meetingTitle =
+    session?.meetingTitle ||
+    buildMeetingTitle({ ...program, currentModule: mod, currentSession: ses, teacherName: teacher });
+  const waText = `${shortName(program)} — M${mod ?? "?"}·S${ses ?? "?"} (${(start ?? "").slice(0, 5)}–${(end ?? "").slice(0, 5)})${zoomLink ? `\n${zoomLink}` : ""}`;
+
+  async function quickCopy(key: string, text: string, msg: string) {
+    if (!text) return;
+    if (!(await copyToClipboard(text))) {
+      onToast?.("No se pudo copiar");
+      return;
+    }
+    vibrateShort();
+    setCopiedKey(key);
+    onToast?.(msg);
+    setTimeout(() => setCopiedKey(null), 1200);
+  }
+
+  // Sin enlace: un toque lee el portapapeles y lo guarda (sin abrir editores)
+  async function pasteAndSaveLink() {
+    const t = await readFromClipboard();
+    if (!t) {
+      onToast?.("Copia primero el enlace de Zoom");
+      return;
+    }
+    onSaveLink?.(/^https?:\/\//i.test(t) ? t : `https://${t}`);
+    onToast?.("Enlace pegado y guardado");
+  }
+
   if (compact) {
+    const showStrip = !readOnly && Boolean(onToast);
+    const isPastDay = dayKind === "past";
     return (
       <div
         className={clsx(
-          "relative flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs transition-colors",
+          "relative space-y-2 rounded-xl px-2.5 py-2 text-xs transition-colors",
           isPastTime && "opacity-50",
           isNextClass && "bg-indigo-50 ring-2 ring-indigo-400 dark:bg-indigo-950/60 dark:ring-indigo-600",
           !isNextClass && severity === "danger" && "bg-rose-50 ring-1 ring-rose-300 dark:bg-rose-950/30 dark:ring-rose-800",
@@ -127,95 +167,138 @@ export function ClassRow({
           !isNextClass && severity === "none" && "bg-slate-50 dark:bg-slate-800/50"
         )}
       >
-        <span className={clsx("h-7 w-1.5 shrink-0 rounded-full", barColor)} />
+        <div className="flex items-center gap-2">
+          <span className={clsx("h-7 w-1.5 shrink-0 rounded-full", barColor)} />
 
-        <span className="w-11 shrink-0 font-mono text-[11px] font-bold text-slate-700 dark:text-slate-200">
-          {shortTimeRange(start, end)}
-        </span>
+          <span className="w-11 shrink-0 font-mono text-[11px] font-bold text-slate-700 dark:text-slate-200">
+            {shortTimeRange(start, end)}
+          </span>
 
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <span className="truncate font-bold text-slate-900 dark:text-white">{shortName(program)}</span>
-          {program.starred && <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" />}
-          {program.isCoordinator && (
-            <span className="shrink-0 rounded bg-indigo-100 px-1 text-[9px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-              COR
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            <span className="truncate text-[13px] font-bold text-slate-900 dark:text-white">
+              {shortName(program)}
+            </span>
+            {program.starred && <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" />}
+            {program.isCoordinator && (
+              <span className="shrink-0 rounded bg-indigo-100 px-1 text-[9px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                COR
+              </span>
+            )}
+            {alerts.map((k) => (
+              <AlertBadge key={k} kind={k} compact />
+            ))}
+          </div>
+
+          <span className="shrink-0 font-mono text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+            M{mod ?? "?"}·S{ses ?? "?"}
+          </span>
+
+          {!readOnly && (
+            <span className="w-9 shrink-0 truncate text-right font-mono text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+              {shortZoomName(account?.name)}
             </span>
           )}
-          {alerts.map((k) => (
-            <AlertBadge key={k} kind={k} compact />
-          ))}
+
+          {!showStrip && (
+            <div className="flex shrink-0 items-center gap-1" aria-label="Estado">
+              <CheckCircle2
+                className={clsx("h-4 w-4", session?.sessionDone ? "text-indigo-600" : "text-slate-300 dark:text-slate-600")}
+                aria-label={session?.sessionDone ? "Realizada" : "Pendiente"}
+              />
+              <Video
+                className={clsx("h-4 w-4", session?.youtubeUploaded ? "text-rose-600" : "text-slate-300 dark:text-slate-600")}
+                aria-label={session?.youtubeUploaded ? "Video subido" : "Sin video"}
+              />
+            </div>
+          )}
         </div>
 
-        <span className="shrink-0 font-mono text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-          M{mod ?? "?"}·S{ses ?? "?"}
-        </span>
-
-        {!readOnly && (
-          <span className="w-9 shrink-0 truncate text-right font-mono text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
-            {shortZoomName(account?.name)}
-          </span>
-        )}
-
-        {dayKind === "past" && !readOnly ? (
-          <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+        {/* Acciones a la vista: cero clics extra para lo más usado */}
+        {showStrip && (
+          <div
+            className={clsx("grid gap-1.5", isPastDay ? "grid-cols-3" : "grid-cols-6")}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {!isPastDay && (
+              <>
+                <IconButton
+                  icon={copiedKey === "title" ? Check : Copy}
+                  size="sm"
+                  tone={copiedKey === "title" ? "emerald" : "slate"}
+                  active={copiedKey === "title"}
+                  className="w-full"
+                  label="Copiar título Zoom"
+                  onClick={() => quickCopy("title", meetingTitle, "Título copiado")}
+                />
+                <IconButton
+                  icon={copiedKey === "link" ? Check : Link2}
+                  size="sm"
+                  tone={copiedKey === "link" ? "emerald" : zoomLink ? "sky" : "amber"}
+                  active={copiedKey === "link"}
+                  attention={!zoomLink}
+                  className="w-full"
+                  label={zoomLink ? "Copiar enlace Zoom" : "Falta enlace: pegar del portapapeles y guardar"}
+                  onClick={() => (zoomLink ? quickCopy("link", zoomLink, "Enlace copiado") : pasteAndSaveLink())}
+                />
+                <IconButton
+                  icon={MessageCircle}
+                  size="sm"
+                  tone="emerald"
+                  className="w-full"
+                  label={program.contactPhone ? `WhatsApp (${program.contactPhone})` : "Abrir WhatsApp"}
+                  href={whatsappUrl(program.contactPhone, waText)}
+                  external
+                />
+                <IconButton
+                  icon={Send}
+                  size="sm"
+                  tone="emerald"
+                  toggle
+                  active={Boolean(session?.linkSentTeacher)}
+                  className="w-full"
+                  label={session?.linkSentTeacher ? "Enviado al docente (desmarcar)" : "Marcar enlace enviado al docente"}
+                  onClick={() => onToggleSession?.("linkSentTeacher")}
+                />
+              </>
+            )}
+            <IconButton
+              icon={CheckCircle2}
+              size="sm"
+              tone="indigo"
+              toggle
+              active={Boolean(session?.sessionDone)}
+              className="w-full"
+              label={session?.sessionDone ? "Clase realizada (desmarcar)" : "Marcar clase realizada"}
+              onClick={() => onToggleSession?.("sessionDone")}
+            />
             <IconButton
               icon={Video}
               size="sm"
               tone="rose"
               toggle
               active={Boolean(session?.youtubeUploaded)}
+              className="w-full"
               label={session?.youtubeUploaded ? "Video subido (desmarcar)" : "Marcar video subido"}
               onClick={() => onToggleSession?.("youtubeUploaded")}
             />
-            {onSaveYoutubeUrl && (
+            {isPastDay && onSaveYoutubeUrl && (
               <IconButton
                 icon={Link2}
                 size="sm"
                 tone="emerald"
                 toggle
                 active={Boolean(session?.youtubeUrl)}
+                className="w-full"
                 label={session?.youtubeUrl ? "Editar enlace de YouTube" : "Pegar enlace de YouTube"}
                 onClick={() => setYtInputOpen((v) => !v)}
               />
             )}
           </div>
-        ) : (
-          <div className="flex shrink-0 items-center gap-1" aria-label="Estado">
-            {!readOnly && (
-              <>
-                <Link2
-                  className={clsx("hidden h-3.5 w-3.5 sm:block", zoomLink ? "text-sky-600" : "text-amber-500")}
-                  aria-label={zoomLink ? "Con enlace" : "Sin enlace"}
-                />
-                <Send
-                  className={clsx(
-                    "hidden h-3.5 w-3.5 sm:block",
-                    session?.linkSentTeacher ? "text-emerald-600" : "text-slate-300 dark:text-slate-600"
-                  )}
-                  aria-label={session?.linkSentTeacher ? "Enviado a docente" : "Pendiente docente"}
-                />
-              </>
-            )}
-            <CheckCircle2
-              className={clsx(
-                "h-4 w-4",
-                session?.sessionDone ? "text-indigo-600" : "text-slate-300 dark:text-slate-600"
-              )}
-              aria-label={session?.sessionDone ? "Realizada" : "Pendiente"}
-            />
-            <Video
-              className={clsx(
-                "h-4 w-4",
-                session?.youtubeUploaded ? "text-rose-600" : "text-slate-300 dark:text-slate-600"
-              )}
-              aria-label={session?.youtubeUploaded ? "Video subido" : "Sin video"}
-            />
-          </div>
         )}
 
         {ytInputOpen && (
           <form
-            className="absolute right-0 top-full z-20 mt-1 flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+            className="flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-700 dark:bg-slate-900"
             onClick={(e) => e.stopPropagation()}
             onSubmit={(e) => {
               e.preventDefault();
@@ -231,7 +314,7 @@ export function ClassRow({
               placeholder="Enlace de YouTube"
               aria-label="Enlace de YouTube"
               autoFocus
-              className="h-10 w-44 rounded-xl border border-slate-200 px-3 text-xs dark:border-slate-700 dark:bg-slate-950"
+              className="h-10 min-w-0 flex-1 rounded-xl border border-slate-200 px-3 text-xs dark:border-slate-700 dark:bg-slate-950"
             />
             <IconButton icon={ClipboardPaste} size="sm" tone="sky" label="Pegar del portapapeles" onClick={pasteYoutube} />
             <button

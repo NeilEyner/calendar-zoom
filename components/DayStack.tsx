@@ -23,7 +23,7 @@ import { formatShortRange } from "@/lib/ui-format";
 import { DayCard } from "./DayCard";
 import { IconButton } from "./IconButton";
 import { EditSheet } from "./EditSheet";
-import { QuickAdd } from "./QuickAdd";
+import { QuickNotesDock } from "./QuickNotesDock";
 import type {
   PlatformServerDto,
   ProgramDto,
@@ -344,7 +344,7 @@ export function DayStack() {
 
   return (
     <div
-      className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-[720px] lg:max-w-6xl flex-col gap-3 px-3 pt-3 pb-24"
+      className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-[720px] lg:max-w-6xl flex-col gap-3 px-3 pt-3 pb-44"
       onTouchStart={(e) => {
         touchStartX.current = e.touches[0].clientX;
       }}
@@ -438,9 +438,16 @@ export function DayStack() {
         </div>
       ) : (
         <div className="grid gap-3 lg:grid-cols-3 lg:items-start">
-          {dates.map((d) => (
-            <DayCard
+          {dates.map((d, i) => (
+            <div
               key={d}
+              className={clsx(
+                // Celular: día central, luego el siguiente, luego el anterior. PC: 3 columnas en orden.
+                i === 1 ? "order-1" : i === 2 ? "order-2" : "order-3",
+                "min-w-0 lg:order-none"
+              )}
+            >
+            <DayCard
               date={d}
               today={today}
               nowMinutes={nowMinutes}
@@ -462,6 +469,7 @@ export function DayStack() {
               onSavePhone={handleSavePhone}
               onToast={showToast}
             />
+            </div>
           ))}
         </div>
       )}
@@ -525,7 +533,9 @@ export function DayStack() {
         </section>
       )}
 
-      {!expandedDate && <QuickAdd onNewProgram={() => setEditingProgram(null)} />}
+      {!expandedDate && editingProgram === undefined && (
+        <QuickNotesDock onNewProgram={() => setEditingProgram(null)} onToast={showToast} />
+      )}
 
       {editingProgram !== undefined && (
         <EditSheet

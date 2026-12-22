@@ -1,592 +1,412 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import {
-  AlignJustify,
-  AlignLeft,
-  Ban,
   Check,
   ClipboardPaste,
   Copy,
-  Globe,
-  Info,
-  KeyRound,
-  LayoutGrid,
-  Link2,
-  MessageCircle,
-  Play,
-  RotateCcw,
-  Rocket,
+  Lock,
+  Pin,
+  Plus,
   Search,
-  Sparkles,
-  UserRound,
-  Users,
-  Video,
+  Trash2,
+  Upload,
   X,
-  type LucideIcon,
 } from "lucide-react";
 import clsx from "clsx";
-import { laPazNow } from "@/lib/scheduling";
-import {
-  formatDateEs,
-  formatTimeRange,
-  greeting,
-  officialName,
-  platformUrl,
-  renderTemplate,
-  shortName,
-  whatsappUrl,
-} from "@/lib/text";
-import { vibrateShort } from "@/lib/ui-format";
 import { IconButton, copyToClipboard, readFromClipboard } from "@/components/IconButton";
-import type {
-  PlatformServerDto,
-  ProgramDto,
-  TemplateDto,
-  WorkspaceSettingsDto,
-} from "@/lib/types";
+import type { NoteDto } from "@/lib/types";
 
-const CAT_META: Record<string, { icon: LucideIcon; label: string }> = {
-  INICIO_MODULO: { icon: Rocket, label: "Inicio de módulo" },
-  CLASE_NO_INICIA: { icon: Ban, label: "Clase no inicia" },
-  GRABACION: { icon: Video, label: "Grabación" },
-  ACCESO_PLATAFORMA: { icon: KeyRound, label: "Acceso a plataforma" },
-  TUTORIALES: { icon: Play, label: "Tutoriales" },
-  ENLACE_ZOOM: { icon: Link2, label: "Enlace Zoom" },
-  RECORDATORIO: { icon: Sparkles, label: "Recordatorio" },
-};
+const fetcher = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : []));
 
-// Nombre legible de cada dato que puede faltar
-const VAR_LABEL: Record<string, string> = {
-  docente: "Docente",
-  enlace_zoom: "Enlace Zoom",
-  hora: "Horario",
-  programa: "Programa",
-  programa_abreviado: "Programa",
-  modulo: "Módulo",
-  sesion: "Sesión",
-  total_sesiones: "Total de sesiones",
-  fecha: "Fecha",
-  plataforma: "Plataforma",
-  mi_nombre: "Tu nombre",
-  saludo: "Saludo",
-};
-
-type Vars = Record<string, string | number | null | undefined>;
-
-const fetcher = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : null));
-
-const isEmpty = (v: unknown) => v === null || v === undefined || String(v).trim() === "";
-
-/**
- * Arma el mensaje sin huecos: si una línea usa un dato que no existe,
- * la línea completa se omite. Así nunca queda "{docente}" ni "—" para llenar.
- */
-function buildMessage(body: string, vars: Vars): { text: string; omitted: string[] } {
-  const omitted = new Set<string>();
-  const clean: Record<string, string | number> = {};
-  for (const [k, v] of Object.entries(vars)) clean[k] = isEmpty(v) ? "" : (v as string | number);
-
-  const keep = body.split("\n").filter((line) => {
-    const tokens = [...line.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
-    const missing = tokens.filter((t) => !(t in clean) || clean[t] === "");
-    missing.forEach((t) => omitted.add(t));
-    return missing.length === 0;
+async function api(method: string, body?: unknown, query = "") {
+  return fetch(`/api/notes${query}`, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
   });
-
-  const joined = keep.join("\n").replace(/\n{3,}/g, "\n\n").trim();
-  let text = joined ? renderTemplate(joined, clean).text : "";
-
-  // Red de seguridad: si la plantilla dejó algún {dato}, se quita esa línea
-  if (/\{\w+\}/.test(text)) {
-    text = text
-      .split("\n")
-      .filter((line) => {
-        const left = [...line.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
-        left.forEach((t) => omitted.add(t));
-        return left.length === 0;
-      })
-      .join("\n")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim();
-  }
-
-  return { text, omitted: [...omitted] };
 }
 
-function MensajesInner() {
-  const searchParams = useSearchParams();
-  const initialProgramId = searchParams.get("programId") || "";
-  const initialCategory = searchParams.get("category") || "";
+/* ------------------------------------------------------------------ */
+/* Tarjeta de apunte: se edita ahí mismo y se copia con un toque       */
+/* ------------------------------------------------------------------ */
+function NoteCard({
+  note,
+  onChanged,
+  onToast,
+}: {
+  note: NoteDto;
+  onChanged: () => void;
+  onToast: (m: string) => void;
+}) {
+  const [title, setTitle] = useState(note.title ?? "");
+  const [body, setBody] = useState(note.body);
+  const [copied, setCopied] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const taRef = useRef<HTMLTextAreaElement | null>(null);
+  const dirty = title !== (note.title ?? "") || body !== note.body;
 
-  const { data: templates = [] } = useSWR<TemplateDto[]>("/api/templates", fetcher);
-  const { data: programs = [] } = useSWR<ProgramDto[]>("/api/programs", fetcher);
-  const { data: platforms = [] } = useSWR<PlatformServerDto[]>("/api/platforms", fetcher);
-  const { data: settingsData } = useSWR<{ workspace?: { settings?: WorkspaceSettingsDto } }>(
-    "/api/settings",
-    fetcher
-  );
-
-  const [selectedTemplateId, setSelectedTemplateId] = useState("");
-  const [variant, setVariant] = useState<"COMPLETO" | "ABREVIADO">("COMPLETO");
-  const [category, setCategory] = useState(initialCategory);
-  const [progQuery, setProgQuery] = useState("");
-  const [selectedProgramId, setSelectedProgramId] = useState(initialProgramId);
-  const [selectedDomain, setSelectedDomain] = useState("");
-  const [linkOverride, setLinkOverride] = useState("");
-  const [draftText, setDraftText] = useState("");
-  const [copyState, setCopyState] = useState<"idle" | "ok" | "error">("idle");
-  const [pasteError, setPasteError] = useState(false);
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-
-  const allTemplates = useMemo(() => templates ?? [], [templates]);
-
-  const categories = useMemo(
-    () => Array.from(new Set(allTemplates.map((t) => t.category))),
-    [allTemplates]
-  );
-
-  const visibleTemplates = useMemo(() => {
-    const byVar = allTemplates.filter((t) => t.variant === variant);
-    const list = byVar.length > 0 ? byVar : allTemplates;
-    if (!category) return list;
-    const byCat = list.filter((t) => t.category === category);
-    return byCat.length > 0 ? byCat : list;
-  }, [allTemplates, variant, category]);
-
-  const activeTemplate = useMemo(
-    () => visibleTemplates.find((t) => t.id === selectedTemplateId) ?? visibleTemplates[0],
-    [visibleTemplates, selectedTemplateId]
-  );
-
-  const filteredPrograms = useMemo(() => {
-    const q = progQuery.trim().toLowerCase();
-    const list = (programs ?? []).filter((p) => p.status !== "MONOGRAFIA");
-    if (!q) return list;
-    return list.filter((p) =>
-      `${p.code ?? ""} ${p.versionRaw ?? ""} ${p.teacherName ?? ""}`.toLowerCase().includes(q)
-    );
-  }, [programs, progQuery]);
-
-  const activeProgram = useMemo(
-    () => (selectedProgramId ? (programs ?? []).find((p) => p.id === selectedProgramId) : undefined),
-    [programs, selectedProgramId]
-  );
-
+  // Si el servidor trae una versión nueva y no estoy editando, la tomo
   useEffect(() => {
-    setLinkOverride("");
-  }, [selectedProgramId]);
+    setTitle(note.title ?? "");
+    setBody(note.body);
+  }, [note.title, note.body]);
 
-  const now = laPazNow();
-  const domain =
-    selectedDomain ||
-    (platforms ?? []).find((pl) => pl.id === activeProgram?.platformServerId)?.domain ||
-    (platforms ?? [])[0]?.domain ||
-    "";
-
-  const myName = settingsData?.workspace?.settings?.myName || "";
-
-  const rendered = useMemo(() => {
-    if (!activeTemplate) return { text: "", omitted: [] as string[] };
-
-    // Sin programa = mensaje genérico: solo usa datos que valen para cualquier grupo
-    const common: Vars = {
-      saludo: greeting(now.minutes),
-      mi_nombre: myName,
-      fecha: formatDateEs(now.date),
-      enlace_zoom: linkOverride || activeProgram?.savedZoomLink || "",
-    };
-
-    if (!activeProgram) {
-      return buildMessage(activeTemplate.body, {
-        ...common,
-        plataforma: domain ? platformUrl(domain, "") : "",
-      });
-    }
-
-    return buildMessage(activeTemplate.body, {
-      ...common,
-      programa_abreviado: shortName(activeProgram),
-      programa: officialName(activeProgram),
-      modulo: activeProgram.currentModule,
-      sesion: activeProgram.currentSession,
-      total_sesiones: activeProgram.totalSessions,
-      docente: activeProgram.teacherName,
-      hora:
-        activeProgram.startTime && activeProgram.endTime
-          ? formatTimeRange(activeProgram.startTime, activeProgram.endTime)
-          : "",
-      plataforma: domain ? platformUrl(domain, activeProgram.platformPath) : "",
-    });
-  }, [activeTemplate, activeProgram, myName, linkOverride, now.minutes, now.date, domain]);
-
+  // El cuadro de texto crece solo (sin barra de desplazamiento interna)
   useEffect(() => {
-    setDraftText(rendered.text);
-    setCopyState("idle");
-  }, [rendered.text]);
+    const el = taRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [body]);
 
-  const edited = draftText !== rendered.text;
-  const omittedLabels = useMemo(() => {
-    const seen = new Map<string, string>(); // etiqueta -> clave original
-    for (const k of rendered.omitted) {
-      const label = VAR_LABEL[k] ?? k.replace(/_/g, " ");
-      if (!seen.has(label)) seen.set(label, k);
-    }
-    return [...seen.entries()];
-  }, [rendered.omitted]);
-
-  async function handleCopy() {
-    if (!draftText.trim()) return;
-    const ok = await copyToClipboard(draftText);
-    if (ok) {
-      vibrateShort();
-      setCopyState("ok");
-      setTimeout(() => setCopyState("idle"), 1600);
+  async function save() {
+    if (!dirty || !body.trim()) return;
+    const res = await api("PATCH", { id: note.id, title: title.trim() || null, body });
+    if (res.ok) {
+      onChanged();
+      setSaved(true);
+      setTimeout(() => setSaved(false), 1400);
     } else {
-      setCopyState("error");
-      textareaRef.current?.select(); // el usuario puede copiar a mano
+      onToast("No se pudo guardar");
     }
   }
 
-  async function pasteLink() {
-    const t = await readFromClipboard();
-    if (t) {
-      setLinkOverride(t);
-      setPasteError(false);
+  async function copy() {
+    // Copia lo que ves ahora, aunque aún no se haya guardado
+    if (await copyToClipboard(body)) {
+      setCopied(true);
+      onToast("Copiado");
+      setTimeout(() => setCopied(false), 1400);
     } else {
-      setPasteError(true);
+      taRef.current?.select();
+      onToast("Selecciona y copia a mano");
     }
+  }
+
+  async function togglePin() {
+    await api("PATCH", { id: note.id, pinned: !note.pinned });
+    onChanged();
+  }
+
+  async function remove() {
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      setTimeout(() => setConfirmDelete(false), 3000);
+      return;
+    }
+    await api("DELETE", undefined, `?id=${note.id}`);
+    onChanged();
   }
 
   return (
-    <div className="mx-auto max-w-[720px] space-y-4 px-3 pb-28 pt-3 lg:max-w-5xl">
-      {/* Encabezado + versión del mensaje */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-            <MessageCircle className="h-5 w-5" />
-          </span>
-          <h1 className="text-lg font-extrabold tracking-tight">Mensajes</h1>
-        </div>
+    <article
+      className={clsx(
+        "space-y-2 rounded-3xl border p-3",
+        note.pinned
+          ? "border-amber-300 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/25"
+          : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+      )}
+    >
+      <div className="flex items-center gap-2">
+        {note.isPrivate && <Lock className="h-4 w-4 shrink-0 text-slate-400" aria-label="Privada" />}
+        <input
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          onBlur={save}
+          placeholder="Título"
+          aria-label="Título del apunte"
+          className="h-11 min-w-0 flex-1 rounded-xl bg-transparent px-2 text-base font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:focus:bg-slate-950"
+        />
+        <IconButton
+          icon={copied ? Check : Copy}
+          label="Copiar apunte"
+          tone={copied ? "emerald" : "indigo"}
+          active
+          size="lg"
+          onClick={copy}
+        />
+      </div>
 
-        <div
-          role="group"
-          aria-label="Versión del mensaje"
-          className="flex items-center gap-1 rounded-2xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900"
-        >
+      <textarea
+        ref={taRef}
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
+        onBlur={save}
+        aria-label="Texto del apunte"
+        rows={3}
+        className="block w-full resize-none rounded-2xl border border-transparent bg-white/70 p-3 text-[15px] leading-relaxed text-slate-800 focus:border-indigo-400 focus:bg-white focus:outline-none dark:bg-slate-950/60 dark:text-slate-200 dark:focus:bg-slate-950"
+      />
+
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
           <IconButton
-            icon={AlignJustify}
-            size="sm"
-            tone="indigo"
-            toggle
-            active={variant === "COMPLETO"}
-            label="Mensaje completo"
-            onClick={() => setVariant("COMPLETO")}
-          />
-          <IconButton
-            icon={AlignLeft}
+            icon={Pin}
             size="sm"
             tone="amber"
             toggle
-            active={variant === "ABREVIADO"}
-            label="Mensaje corto"
-            onClick={() => setVariant("ABREVIADO")}
+            active={note.pinned}
+            label={note.pinned ? "Quitar de la franja inferior" : "Fijar en la franja inferior"}
+            onClick={togglePin}
+          />
+          <IconButton
+            icon={confirmDelete ? Check : Trash2}
+            size="sm"
+            tone="rose"
+            active={confirmDelete}
+            label={confirmDelete ? "Toca de nuevo para eliminar" : "Eliminar apunte"}
+            onClick={remove}
           />
         </div>
-      </div>
-
-      <div className="space-y-4 lg:grid lg:grid-cols-5 lg:gap-4 lg:space-y-0">
-        {/* ---------------- Columna izquierda: qué mensaje ---------------- */}
-        <section className="space-y-3 lg:col-span-2" aria-label="Plantillas">
-          {categories.length > 1 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Categorías">
-              <IconButton
-                icon={LayoutGrid}
-                size="sm"
-                tone="slate"
-                toggle
-                active={!category}
-                label="Todas las categorías"
-                onClick={() => setCategory("")}
-              />
-              {categories.map((c) => {
-                const meta = CAT_META[c] ?? { icon: Sparkles, label: c.replace(/_/g, " ") };
-                return (
-                  <IconButton
-                    key={c}
-                    icon={meta.icon}
-                    size="sm"
-                    tone="indigo"
-                    toggle
-                    active={category === c}
-                    label={meta.label}
-                    onClick={() => setCategory(category === c ? "" : c)}
-                  />
-                );
-              })}
-            </div>
+        <span
+          aria-live="polite"
+          className={clsx(
+            "text-xs font-semibold",
+            dirty ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"
           )}
-
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-1">
-            {visibleTemplates.map((t) => {
-              const meta = CAT_META[t.category] ?? { icon: Sparkles, label: t.category };
-              const Icon = meta.icon;
-              const active = activeTemplate?.id === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setSelectedTemplateId(t.id)}
-                  className={clsx(
-                    "flex items-center gap-2.5 rounded-2xl border p-3 text-left transition-all cursor-pointer",
-                    active
-                      ? "border-indigo-500 bg-indigo-50 text-indigo-900 ring-1 ring-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-100"
-                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-                  )}
-                >
-                  <span
-                    className={clsx(
-                      "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
-                      active
-                        ? "bg-indigo-600 text-white"
-                        : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                    )}
-                  >
-                    <Icon className="h-5 w-5" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-xs font-bold">{t.name}</span>
-                    <span className="block truncate text-[11px] opacity-70">{t.audience}</span>
-                  </span>
-                </button>
-              );
-            })}
-            {visibleTemplates.length === 0 && (
-              <p className="col-span-full rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-400 dark:border-slate-700">
-                No hay plantillas.
-              </p>
-            )}
-          </div>
-        </section>
-
-        {/* ---------------- Columna derecha: a quién + vista previa ---------------- */}
-        <div className="space-y-3 lg:col-span-3">
-          {/* Destinatario */}
-          <section
-            aria-label="Destinatario"
-            className="space-y-2.5 rounded-3xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"
-          >
-            <div className="flex items-center gap-2">
-              <div className="relative min-w-0 flex-1">
-                <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-slate-400" />
-                <input
-                  value={progQuery}
-                  onChange={(e) => setProgQuery(e.target.value)}
-                  placeholder="Buscar programa o docente"
-                  aria-label="Buscar programa o docente"
-                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-10 text-sm dark:border-slate-700 dark:bg-slate-950"
-                />
-                {progQuery && (
-                  <button
-                    type="button"
-                    aria-label="Limpiar búsqueda"
-                    title="Limpiar búsqueda"
-                    onClick={() => setProgQuery("")}
-                    className="absolute right-1 top-1 flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
-
-              {(platforms ?? []).length > 1 && (
-                <div className="flex shrink-0 items-center gap-1">
-                  <Globe className="h-4 w-4 text-slate-400" aria-hidden />
-                  <select
-                    value={domain}
-                    onChange={(e) => setSelectedDomain(e.target.value)}
-                    aria-label="Servidor de la plataforma"
-                    className="h-11 max-w-[9.5rem] rounded-xl border border-slate-200 bg-slate-50 px-2 text-xs font-medium dark:border-slate-700 dark:bg-slate-950"
-                  >
-                    {(platforms ?? []).map((pl) => (
-                      <option key={pl.id} value={pl.domain}>
-                        {pl.domain}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-            </div>
-
-            <div className="flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Elegir destinatario">
-              <button
-                type="button"
-                aria-pressed={!selectedProgramId}
-                onClick={() => setSelectedProgramId("")}
-                className={clsx(
-                  "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-bold cursor-pointer",
-                  !selectedProgramId
-                    ? "bg-emerald-600 text-white"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
-                )}
-              >
-                <Users className="h-4 w-4" />
-                <span>Cualquier grupo</span>
-              </button>
-              {filteredPrograms.slice(0, 14).map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  aria-pressed={selectedProgramId === p.id}
-                  onClick={() => setSelectedProgramId(p.id)}
-                  className={clsx(
-                    "h-10 shrink-0 rounded-xl px-3 text-xs font-bold cursor-pointer",
-                    selectedProgramId === p.id
-                      ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
-                      : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
-                  )}
-                >
-                  {shortName(p)}
-                </button>
-              ))}
-              {filteredPrograms.length === 0 && (
-                <span className="px-2 py-2.5 text-xs text-slate-400">Sin resultados</span>
-              )}
-            </div>
-
-            {activeProgram ? (
-              <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-1 text-xs text-slate-500 dark:text-slate-400">
-                <span className="inline-flex items-center gap-1">
-                  <UserRound className="h-3.5 w-3.5" />
-                  {activeProgram.teacherName || "Sin docente"}
-                </span>
-                <span className="font-mono">
-                  M{activeProgram.currentModule ?? "?"}·S{activeProgram.currentSession ?? "?"}
-                </span>
-              </p>
-            ) : (
-              <p className="px-1 text-xs text-slate-500 dark:text-slate-400">
-                Mensaje para cualquier grupo. Elige un programa para incluir docente, horario y enlace.
-              </p>
-            )}
-          </section>
-
-          {/* Vista previa */}
-          <section
-            aria-label="Vista previa del mensaje"
-            className="space-y-3 rounded-3xl border border-slate-200 bg-white p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900"
-          >
-            {omittedLabels.length > 0 && (
-              <div
-                role="status"
-                className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-amber-50 p-2 text-xs dark:bg-amber-950/30"
-              >
-                <Info className="ml-1 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-label="Datos omitidos" />
-                {omittedLabels.map(([label, key]) => {
-                  const chip =
-                    "inline-flex h-8 items-center gap-1 rounded-lg bg-amber-100 px-2 font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200";
-                  if (key === "enlace_zoom") {
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={pasteLink}
-                        title="Pegar el enlace de Zoom del portapapeles"
-                        className={clsx(chip, "cursor-pointer ring-1 ring-amber-400 hover:bg-amber-200")}
-                      >
-                        <ClipboardPaste className="h-3.5 w-3.5" />
-                        {label}
-                      </button>
-                    );
-                  }
-                  if (key === "mi_nombre") {
-                    return (
-                      <Link
-                        key={key}
-                        href="/ajustes"
-                        title="Configura tu nombre en Ajustes"
-                        className={clsx(chip, "ring-1 ring-amber-400 hover:bg-amber-200")}
-                      >
-                        {label}
-                      </Link>
-                    );
-                  }
-                  return (
-                    <span key={key} className={chip}>
-                      {label}
-                    </span>
-                  );
-                })}
-                {pasteError && (
-                  <span className="basis-full px-1 text-[11px] text-amber-800 dark:text-amber-300">
-                    No se pudo leer el portapapeles. Permite el acceso o pega el enlace en el mensaje.
-                  </span>
-                )}
-              </div>
-            )}
-
-            <textarea
-              ref={textareaRef}
-              rows={10}
-              value={draftText}
-              onChange={(e) => setDraftText(e.target.value)}
-              aria-label="Texto del mensaje"
-              className="min-h-48 w-full resize-y rounded-2xl border border-slate-200 bg-emerald-50/40 p-3.5 text-[15px] leading-relaxed text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
-            />
-
-            {copyState === "error" && (
-              <p role="alert" className="px-1 text-xs font-medium text-rose-600 dark:text-rose-400">
-                No se pudo copiar automáticamente. El texto quedó seleccionado: cópialo manualmente.
-              </p>
-            )}
-
-            {/* Acciones: siempre a la mano, por encima de la barra inferior */}
-            <div className="sticky bottom-20 z-20 flex items-center gap-2 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-lg backdrop-blur lg:bottom-24 dark:border-slate-700 dark:bg-slate-900/95">
-              {edited && (
-                <IconButton
-                  icon={RotateCcw}
-                  label="Volver al texto original de la plantilla"
-                  size="lg"
-                  onClick={() => setDraftText(rendered.text)}
-                />
-              )}
-              <IconButton
-                icon={copyState === "ok" ? Check : Copy}
-                label={copyState === "ok" ? "Copiado" : "Copiar mensaje"}
-                tone={copyState === "ok" ? "emerald" : "indigo"}
-                active
-                size="lg"
-                disabled={!draftText.trim()}
-                className="flex-1"
-                onClick={handleCopy}
-              />
-              <IconButton
-                icon={MessageCircle}
-                label="Enviar por WhatsApp"
-                tone="emerald"
-                active
-                size="lg"
-                disabled={!draftText.trim()}
-                className="flex-1"
-                href={whatsappUrl(activeProgram?.contactPhone, draftText)}
-                external
-              />
-            </div>
-          </section>
-        </div>
+        >
+          {dirty ? "Sin guardar (se guarda al salir del cuadro)" : saved ? "Guardado" : ""}
+        </span>
       </div>
-    </div>
+    </article>
   );
 }
 
-export default function MensajesPage() {
+/* ------------------------------------------------------------------ */
+/* Página                                                              */
+/* ------------------------------------------------------------------ */
+export default function NotasPage() {
+  const { data: notes = [], mutate } = useSWR<NoteDto[]>("/api/notes", fetcher);
+  const [q, setQ] = useState("");
+  const [panel, setPanel] = useState<"none" | "new" | "import">("none");
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [pinned, setPinned] = useState(true);
+  const [bulk, setBulk] = useState("");
+  const [toast, setToast] = useState<string | null>(null);
+
+  function showToast(m: string) {
+    setToast(m);
+    setTimeout(() => setToast(null), 1600);
+  }
+
+  const filtered = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    const list = [...notes].sort((a, b) => Number(b.pinned) - Number(a.pinned));
+    if (!query) return list;
+    return list.filter((n) => `${n.title ?? ""} ${n.body}`.toLowerCase().includes(query));
+  }, [notes, q]);
+
+  async function createNote(t: string, b: string, pin: boolean) {
+    const res = await api("POST", {
+      scope: "GLOBAL",
+      title: t.trim() || null,
+      body: b,
+      pinned: pin,
+      isPrivate: true,
+    });
+    return res.ok;
+  }
+
+  async function handleCreate() {
+    if (!body.trim()) return;
+    if (await createNote(title, body, pinned)) {
+      setPanel("none");
+      setTitle("");
+      setBody("");
+      mutate();
+      showToast("Apunte guardado");
+    }
+  }
+
+  async function saveClipboard() {
+    const text = await readFromClipboard();
+    if (!text) {
+      showToast("Copia primero un texto");
+      return;
+    }
+    const first = text.split("\n")[0].trim().slice(0, 40);
+    if (await createNote(first, text, true)) {
+      mutate();
+      showToast("Guardado desde el portapapeles");
+    }
+  }
+
+  // Varios apuntes de una vez: se separan con una línea que diga ###
+  // y cada bloque puede empezar con "# Título".
+  const bulkItems = useMemo(
+    () =>
+      bulk
+        .split(/^\s*###\s*$/m)
+        .map((b) => b.trim())
+        .filter(Boolean)
+        .map((b) => {
+          const lines = b.split("\n");
+          const hasTitle = /^#\s+/.test(lines[0]);
+          return {
+            title: hasTitle ? lines[0].replace(/^#\s+/, "").trim() : lines[0].trim().slice(0, 40),
+            body: (hasTitle ? lines.slice(1).join("\n") : b).trim(),
+          };
+        })
+        .filter((x) => x.body),
+    [bulk]
+  );
+
+  async function handleImport() {
+    let ok = 0;
+    for (const it of bulkItems) {
+      if (await createNote(it.title, it.body, true)) ok++;
+    }
+    mutate();
+    setBulk("");
+    setPanel("none");
+    showToast(`${ok} apuntes importados`);
+  }
+
   return (
-    <Suspense fallback={<div className="p-4 text-sm text-slate-400">Cargando…</div>}>
-      <MensajesInner />
-    </Suspense>
+    <div className="mx-auto max-w-[720px] space-y-3 px-3 pb-28 pt-3 lg:max-w-3xl">
+      {/* Barra superior fija: buscar + acciones */}
+      <div className="sticky top-0 z-20 -mx-3 flex items-center gap-1.5 bg-slate-50/95 px-3 py-2 backdrop-blur dark:bg-slate-950/95">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute left-3.5 top-3.5 h-5 w-5 text-slate-400" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Buscar apunte"
+            aria-label="Buscar apunte"
+            className="h-12 w-full rounded-2xl border border-slate-200 bg-white pl-11 pr-3 text-sm dark:border-slate-800 dark:bg-slate-900"
+          />
+        </div>
+        <IconButton
+          icon={ClipboardPaste}
+          label="Guardar lo copiado como apunte"
+          tone="sky"
+          active
+          onClick={saveClipboard}
+        />
+        <IconButton
+          icon={Upload}
+          label="Importar varios apuntes"
+          tone="violet"
+          active={panel === "import"}
+          onClick={() => setPanel(panel === "import" ? "none" : "import")}
+        />
+        <IconButton
+          icon={panel === "new" ? X : Plus}
+          label={panel === "new" ? "Cerrar" : "Nuevo apunte"}
+          tone="indigo"
+          active
+          onClick={() => setPanel(panel === "new" ? "none" : "new")}
+        />
+      </div>
+
+      {panel === "new" && (
+        <div className="space-y-2 rounded-3xl border border-indigo-300 bg-white p-3 dark:border-indigo-800 dark:bg-slate-900">
+          <div className="flex items-center gap-2">
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Título (aparece en la franja inferior)"
+              aria-label="Título"
+              autoFocus
+              className="h-12 min-w-0 flex-1 rounded-2xl border border-slate-200 bg-slate-50 px-3 text-sm font-bold dark:border-slate-700 dark:bg-slate-950"
+            />
+            <IconButton
+              icon={Pin}
+              tone="amber"
+              toggle
+              active={pinned}
+              label={pinned ? "Se mostrará en la franja inferior" : "Fijar en la franja inferior"}
+              onClick={() => setPinned((v) => !v)}
+            />
+          </div>
+          <textarea
+            rows={5}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            placeholder="Texto del apunte"
+            aria-label="Texto del apunte"
+            className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3 text-sm dark:border-slate-700 dark:bg-slate-950"
+          />
+          <div className="flex items-center justify-end gap-2">
+            <IconButton
+              icon={ClipboardPaste}
+              tone="sky"
+              label="Pegar del portapapeles"
+              onClick={async () => {
+                const t = await readFromClipboard();
+                if (t) setBody(t);
+                else showToast("Nada para pegar");
+              }}
+            />
+            <IconButton icon={Check} tone="emerald" active size="lg" label="Guardar apunte" disabled={!body.trim()} onClick={handleCreate} />
+          </div>
+        </div>
+      )}
+
+      {panel === "import" && (
+        <div className="space-y-2 rounded-3xl border border-violet-300 bg-white p-3 dark:border-violet-800 dark:bg-slate-900">
+          <p className="px-1 text-xs text-slate-600 dark:text-slate-300">
+            Pega varios apuntes juntos. Sepáralos con una línea que diga <b>###</b>. Si un bloque empieza con{" "}
+            <b># Título</b>, ese será su nombre.
+          </p>
+          <textarea
+            rows={8}
+            value={bulk}
+            onChange={(e) => setBulk(e.target.value)}
+            placeholder={"# Zoom docente\nTexto…\n###\n# Recordatorio\nTexto…"}
+            aria-label="Apuntes a importar"
+            className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+          />
+          <div className="flex items-center justify-between gap-2">
+            <span className="px-1 text-xs font-semibold text-slate-500">{bulkItems.length} apuntes detectados</span>
+            <div className="flex items-center gap-2">
+              <IconButton
+                icon={ClipboardPaste}
+                tone="sky"
+                label="Pegar del portapapeles"
+                onClick={async () => {
+                  const t = await readFromClipboard();
+                  if (t) setBulk(t);
+                  else showToast("Nada para pegar");
+                }}
+              />
+              <IconButton
+                icon={Check}
+                tone="emerald"
+                active
+                size="lg"
+                label={`Importar ${bulkItems.length} apuntes`}
+                disabled={bulkItems.length === 0}
+                onClick={handleImport}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="space-y-3">
+        {filtered.map((n) => (
+          <NoteCard key={n.id} note={n} onChanged={() => mutate()} onToast={showToast} />
+        ))}
+        {filtered.length === 0 && (
+          <p className="rounded-3xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-400 dark:border-slate-700">
+            {q ? "Sin resultados" : "Aún no hay apuntes. Copia un texto y toca el botón de pegar."}
+          </p>
+        )}
+      </div>
+
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2.5 text-xs font-bold text-white shadow-lg dark:bg-white dark:text-slate-900"
+        >
+          {toast}
+        </div>
+      )}
+    </div>
   );
 }

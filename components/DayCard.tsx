@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Calendar, ChevronDown, ChevronUp, Link2, Radio, Video } from "lucide-react";
+import { ArrowLeft, Calendar, ChevronDown, ChevronUp, Link2, Maximize2, Radio, Video } from "lucide-react";
 import clsx from "clsx";
 import { freeNow, toMin, type Issue, type Slot } from "@/lib/scheduling";
 import { shortDayHeader, shortZoomName } from "@/lib/ui-format";
 import { shortName } from "@/lib/text";
 import { ClassRow } from "./ClassRow";
+import { IconButton } from "./IconButton";
 import type { PlatformServerDto, ProgramDto, SessionDto, ZoomAccountDto } from "@/lib/types";
 
 interface DayItem {
@@ -165,9 +166,7 @@ export function DayCard({
     ).free;
   }, [expanded, readOnly, dayKind, nowMinutes, accounts, items, date]);
 
-  const MAX_PREVIEW = 7;
-  const visibleCompact = items.slice(0, MAX_PREVIEW);
-  const hiddenCount = Math.max(0, items.length - MAX_PREVIEW);
+  const visibleCompact = items;
 
   if (expanded) {
     return (
@@ -299,9 +298,8 @@ export function DayCard({
 
   return (
     <section
-      onClick={onExpand}
       className={clsx(
-        "flex flex-col rounded-3xl border p-3 transition-shadow cursor-pointer active:scale-[0.995] lg:min-h-[340px]",
+        "flex flex-col rounded-3xl border p-3 lg:min-h-[340px]",
         dayKind === "today"
           ? "border-indigo-400 bg-white shadow-sm dark:border-indigo-600 dark:bg-slate-900"
           : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
@@ -347,6 +345,7 @@ export function DayCard({
               )}
             </>
           )}
+          <IconButton icon={Maximize2} size="sm" label="Ver el día completo" onClick={onExpand} />
         </div>
       </div>
 
@@ -378,7 +377,7 @@ export function DayCard({
         </div>
       )}
 
-      <div className="space-y-1 overflow-y-auto max-h-[220px] lg:max-h-[400px]">
+      <div className="space-y-1.5 overflow-y-auto pb-1 max-h-[60vh] lg:max-h-[calc(100vh-20rem)]">
         {items.length === 0 ? (
           <div className="flex items-center justify-center gap-1.5 py-5 text-xs font-medium text-slate-400">
             <Calendar className="h-4 w-4" aria-hidden /> Sin clases
@@ -414,17 +413,14 @@ export function DayCard({
                   onSaveYoutubeUrl={(url) =>
                     onSaveYoutubeUrl?.(it.program, it.session, date, url)
                   }
+                  onSaveLink={(link) => onSaveLink?.(it.program, it.session, date, link)}
+                  onToast={onToast}
                 />
               </div>
             );
           })
         )}
 
-        {hiddenCount > 0 && (
-          <div className="rounded-lg bg-indigo-50 py-1 text-center font-mono text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">
-            +{hiddenCount} más
-          </div>
-        )}
       </div>
     </section>
   );

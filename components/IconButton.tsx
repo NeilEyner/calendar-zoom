@@ -81,9 +81,9 @@ const MUTED =
   "bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700";
 
 const SIZES = {
-  sm: { box: "h-9 w-9 rounded-xl", icon: "h-4 w-4" },
-  md: { box: "h-11 w-11 rounded-2xl", icon: "h-5 w-5" },
-  lg: { box: "h-14 min-w-14 rounded-2xl", icon: "h-6 w-6" },
+  sm: { box: "h-9 rounded-xl", w: "w-9", icon: "h-4 w-4" },
+  md: { box: "h-11 rounded-2xl", w: "w-11", icon: "h-5 w-5" },
+  lg: { box: "h-14 min-w-14 rounded-2xl", w: "", icon: "h-6 w-6" },
 } as const;
 
 type IconType = ComponentType<{ className?: string }>;
@@ -149,6 +149,8 @@ export function IconButton({
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500",
     "disabled:cursor-not-allowed disabled:opacity-40",
     s.box,
+    // "w-full" / "flex-1" en className reemplazan el ancho fijo (evita choque de clases)
+    className?.split(" ").some((c) => c === "w-full" || c.startsWith("flex-")) ? "" : s.w,
     color,
     attention && "ring-2 ring-amber-400 dark:ring-amber-500",
     className
