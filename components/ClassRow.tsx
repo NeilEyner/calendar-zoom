@@ -176,7 +176,7 @@ export function ClassRow({
   const mod = session?.moduleNumber ?? projected.moduleNumber;
   const ses = session?.sessionNumber ?? projected.sessionNumber;
   const teacher = session?.teacherName ?? program.teacherName;
-  const missingTeacher = (!teacher?.trim() && !program.isCoordinator) || projected.waitingTeacher;
+  const missingTeacher = !program.isCoordinator && (!teacher?.trim() || projected.waitingTeacher);
   const zoomLink = session?.zoomLink ?? program.savedZoomLink ?? account?.fixedLink ?? "";
 
   const effectiveFlag =
@@ -203,8 +203,9 @@ export function ClassRow({
 
   /* ------------------------------ COMPACTA ------------------------------ */
   const meetingTitle =
+    buildMeetingTitle({ ...program, currentModule: mod, currentSession: ses, teacherName: teacher }) ||
     session?.meetingTitle ||
-    buildMeetingTitle({ ...program, currentModule: mod, currentSession: ses, teacherName: teacher });
+    "";
   const waText = `${shortName(program)} — M${mod ?? "?"}·S${ses ?? "?"} (${(start ?? "").slice(0, 5)}–${(end ?? "").slice(0, 5)})${zoomLink ? `\n${zoomLink}` : ""}`;
 
   async function quickCopy(key: string, text: string, msg: string) {
@@ -636,14 +637,16 @@ export function ClassRow({
                 <Repeat className="h-3.5 w-3.5 text-indigo-500" />
                 <span>Reprogramar</span>
               </button>
-              <button
-                type="button"
-                onClick={handleCopyMissingTeacherAlert}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
-                <span>Aviso falta docente</span>
-              </button>
+              {!program.isCoordinator && (
+                <button
+                  type="button"
+                  onClick={handleCopyMissingTeacherAlert}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
+                  <span>Aviso falta docente</span>
+                </button>
+              )}
               {platform && (
                 <a
                   href={platformUrl(platform.domain, program.platformPath)}

@@ -24,7 +24,13 @@ export interface TextProgram {
   isCoordinator?: boolean; contactPhone?: string | null; savedZoomLink?: string | null;
   whatsappGroupName?: string | null;
 }
-const clean = (s?: string | null) => (s ?? "").replace(/\[COR\]/gi, "").replace(/\b\d{8}\b/g, "").replace(/\s+/g, " ").trim();
+const clean = (s?: string | null) =>
+  (s ?? "")
+    .replace(/\[COR\]/gi, "")
+    .replace(/(\+?591\s*)?\b\d{8}\b/g, "")
+    .replace(/\s*[-–—]\s*$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 
 /** DEDEM XI  (programa abreviado) */
 export const shortName = (p: TextProgram) => [clean(p.code), clean(p.versionRaw)].filter(Boolean).join(" ");
@@ -35,11 +41,22 @@ export function whatsappGroupDisplay(p: TextProgram) {
   if (clean(p.fullName)) return officialName(p);
   return shortName(p);
 }
-/** Formato exacto: [CODIGO] [VERSION] [MODALIDAD] - MOD X - SESION Y - [DOCENTE] (omite lo vacío) */
+/** Formato exacto: Diplomado [CODIGO] - Versión [N] ([modalidad]) - MOD X - SESION Y - [DOCENTE] (omite lo vacío) */
 export function buildMeetingTitle(p: TextProgram) {
-  const head = [clean(p.code), clean(p.versionRaw), clean(p.modality)].filter(Boolean).join(" ");
-  return [head, p.currentModule ? `MOD ${p.currentModule}` : "", p.currentSession ? `SESION ${p.currentSession}` : "", clean(p.teacherName).toUpperCase()]
-    .filter(Boolean).join(" - ");
+  const code = clean(p.code);
+  const v = parseVersion(p.versionRaw);
+  const versionStr = v.number ? `Versión ${v.number}` : v.raw ? `Versión ${v.raw}` : "";
+  const modStr = clean(p.modality) ? `(${clean(p.modality).toLowerCase()})` : "";
+  const versionAndMod = [versionStr, modStr].filter(Boolean).join(" ");
+  return [
+    code ? `Diplomado ${code}` : "",
+    versionAndMod,
+    p.currentModule ? `MOD ${p.currentModule}` : "",
+    p.currentSession ? `SESION ${p.currentSession}` : "",
+    clean(p.teacherName),
+  ]
+    .filter(Boolean)
+    .join(" - ");
 }
 /** Nombre oficial del grupo: "DIPLOMADO EN …, VERSIÓN XI - VIRTUAL" */
 export function officialName(p: TextProgram) {

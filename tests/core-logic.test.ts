@@ -52,14 +52,14 @@ describe("Lógica de agenda, progresión y textos", () => {
     expect(parseVersion("149").roman).toBe("CXLIX");
     expect(
       buildMeetingTitle({
-        code: "DEDEM",
-        versionRaw: "XI",
+        code: "DES",
+        versionRaw: "CXLIX",
         modality: "VIRTUAL",
-        currentModule: 4,
+        currentModule: 1,
         currentSession: 3,
-        teacherName: "M.Sc. Roly Raul Lazaro Cari",
+        teacherName: "M.Sc. MACHACA ZARATE SHIRLEY CANDY",
       })
-    ).toBe("DEDEM XI VIRTUAL - MOD 4 - SESION 3 - M.SC. ROLY RAUL LAZARO CARI");
+    ).toBe("Diplomado DES - Versión 149 (virtual) - MOD 1 - SESION 3 - M.Sc. MACHACA ZARATE SHIRLEY CANDY");
     expect(whatsappUrl("60599076", "Hola")).toBe("https://wa.me/59160599076?text=Hola");
     expect(renderTemplate("{saludo} {docente}", { saludo: "Hola", docente: "" }).missing).toEqual(["docente"]);
   });

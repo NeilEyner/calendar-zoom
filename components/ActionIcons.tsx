@@ -129,13 +129,14 @@ export function ActionIcons({
   const sysUrl = platform ? platformUrl(platform.domain, program.platformPath) : "";
 
   const meetingTitle =
-    session?.meetingTitle ||
     buildMeetingTitle({
       ...program,
       currentModule: mod,
       currentSession: ses,
       teacherName: teacher,
-    });
+    }) ||
+    session?.meetingTitle ||
+    "";
 
   async function copyText(key: string, text: string, toastMsg: string) {
     if (!text) return;
@@ -245,7 +246,8 @@ export function ActionIcons({
         />
       </div>
 
-      {(!teacher?.trim() || (mod != null && ses != null && ses >= program.totalSessions)) && (
+      {!program.isCoordinator &&
+        (!teacher?.trim() || (mod != null && ses != null && ses >= program.totalSessions)) && (
         <div className="flex items-center gap-2">
           <IconButton
             icon={AlertTriangle}

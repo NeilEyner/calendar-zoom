@@ -59,13 +59,14 @@ export function SessionCard({
   const zoomLink = session?.zoomLink ?? program.savedZoomLink ?? account?.fixedLink ?? "";
 
   const meetingTitle =
-    session?.meetingTitle ||
     buildMeetingTitle({
       ...program,
       currentModule: mod,
       currentSession: ses,
       teacherName: teacher,
-    });
+    }) ||
+    session?.meetingTitle ||
+    "";
 
   const suggested = suggestFlag({
     currentModule: mod ?? null,
@@ -159,7 +160,7 @@ export function SessionCard({
       </div>
 
       {/* Alerta cambio de módulo / docente pendiente */}
-      {program.pendingTeacherUpdate && (
+      {program.pendingTeacherUpdate && !program.isCoordinator && (
         <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
           <span className="flex items-center gap-1.5 font-medium">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
