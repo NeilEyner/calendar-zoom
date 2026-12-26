@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { asc, eq, gte, isNull, lt, lte } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { platformServers, programs, sessions, workspaces, zoomAccounts } from "@/db/schema";
+import { platformServers, programs, sessionReschedules, sessions, workspaces, zoomAccounts, zoomMeetings } from "@/db/schema";
 import { handleApiError, requireSession, scoped } from "@/lib/workspace";
-import { addDays, expandPrograms, findIssues, freeNow, laPazNow } from "@/lib/scheduling";
+import { addDays, expandMeetings, expandPrograms, findIssues, freeNow, laPazNow } from "@/lib/scheduling";
 
 export async function GET(req: Request) {
   try {
@@ -14,7 +14,7 @@ export async function GET(req: Request) {
     const n = Math.min(14, Math.max(1, Number(searchParams.get("n") || 3)));
     const to = addDays(from, n - 1);
 
-    const [[ws], progRows, accRows, sessRows, prevPendingRows, platRows] = await Promise.all([
+    const [[ws], progRows, accRows, sessRows, reschedRows, meetingRows, prevPendingRows, platRows] = await Promise.all([
       db.select().from(workspaces).where(eq(workspaces.id, session.workspaceId)).limit(1),
       db
         .select()
@@ -30,6 +30,28 @@ export async function GET(req: Request) {
         .select()
         .from(sessions)
         .where(scoped(sessions, session.workspaceId, gte(sessions.date, from), lte(sessions.date, to))),
+      db
+        .select()
+        .from(sessionReschedules)
+        .where(
+          scoped(
+            sessionReschedules,
+            session.workspaceId,
+            eq(sessionReschedules.status, "ACTIVA")
+          )
+        ),
+      db
+        .select()
+        .from(zoomMeetings)
+        .where(
+          scoped(
+            zoomMeetings,
+            session.workspaceId,
+            eq(zoomMeetings.status, "ACTIVA"),
+            gte(zoomMeetings.date, from),
+            lte(zoomMeetings.date, to)
+          )
+        ),
       // Videos pendientes de días anteriores al rango (últimos 30 días)
       db
         .select()
@@ -52,11 +74,12 @@ export async function GET(req: Request) {
     ]);
 
     const minBuffer = ws?.settings?.minBufferMin ?? 15;
-    const slots = expandPrograms(progRows, from, to, sessRows);
-    const issues = findIssues(slots, minBuffer);
+    const slots = expandPrograms(progRows, from, to, sessRows, reschedRows);
+    const allOccupancySlots = [...slots, ...expandMeetings(meetingRows, from, to)];
+    const issues = findIssues(allOccupancySlots, minBuffer);
     const todayFree = freeNow(
-      accRows.map((a) => ({ id: a.id, name: a.name })),
-      slots.filter((s) => s.date === now.date),
+      accRows.map((a) => ({ id: a.id, name: a.name, status: a.status })),
+      allOccupancySlots.filter((s) => s.date === now.date),
       now
     );
 

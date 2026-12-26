@@ -9,6 +9,7 @@ import { checkCandidate, expandPrograms, laPazNow, mondayOf, addDays, type Issue
 import { shortName } from "@/lib/text";
 import { ConflictBadge } from "@/components/ConflictBadge";
 import { FlagDot } from "@/components/FlagDot";
+import { ZoomAvailabilityPicker } from "@/components/ZoomAvailabilityPicker";
 import type { ProgramDto, ZoomAccountDto } from "@/lib/types";
 
 const fetcher = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : []));
@@ -50,6 +51,11 @@ export default function ProgramasPage() {
   const [startTime, setStartTime] = useState("19:00");
   const [endTime, setEndTime] = useState("21:00");
   const [totalSessions, setTotalSessions] = useState(4);
+  const [durationType, setDurationType] = useState<"3S" | "4S" | "8S" | "CUSTOM">("4S");
+  const [isCoordinator, setIsCoordinator] = useState(false);
+  const [contactPhone, setContactPhone] = useState("");
+  const [whatsappGroupName, setWhatsappGroupName] = useState("");
+  const [serverConflict, setServerConflict] = useState<string | null>(null);
   const [pendingIssues, setPendingIssues] = useState<Issue[] | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -90,6 +96,7 @@ export default function ProgramasPage() {
     }
 
     setSaving(true);
+    setServerConflict(null);
     try {
       const res = await fetch("/api/programs", {
         method: "POST",
@@ -105,15 +112,35 @@ export default function ProgramasPage() {
           startTime,
           endTime,
           totalSessions,
+          durationType,
+          isCoordinator,
+          channelType: isCoordinator ? "PERSONAL_COR" : "GRUPO_WA",
+          whatsappGroupName: isCoordinator ? "SIN_GRUPO_WA" : whatsappGroupName || null,
+          contactPhone: contactPhone || null,
+          confirmOverlap: force,
         }),
       });
+      if (res.status === 409) {
+        const err = await res.json();
+        const first = err.conflicts?.[0];
+        setServerConflict(
+          first
+            ? `Conflicto Zoom (${err.availability}): ${first.label} el ${first.date} (${first.start}-${first.end})`
+            : err.error || "Conflicto de horario Zoom"
+        );
+        return;
+      }
       if (res.ok) {
         setShowCreate(false);
         setPendingIssues(null);
+        setServerConflict(null);
         setCode("");
         setVersionRaw("");
         setFullName("");
         setTeacherName("");
+        setContactPhone("");
+        setWhatsappGroupName("");
+        setIsCoordinator(false);
         mutate();
       }
     } finally {
@@ -289,21 +316,68 @@ export default function ProgramasPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium">Cuenta Zoom</label>
-                <select
-                  value={zoomAccountId}
-                  onChange={(e) => setZoomAccountId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
-                >
-                  <option value="">Sin asignar</option>
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
+                <label className="mb-1 block text-xs font-medium">Duración / Tipo</label>
+                <div className="flex gap-1.5">
+                  {(["4S", "8S", "3S"] as const).map((dt) => (
+                    <button
+                      key={dt}
+                      type="button"
+                      onClick={() => {
+                        setDurationType(dt);
+                        setTotalSessions(dt === "8S" ? 8 : dt === "3S" ? 3 : 4);
+                      }}
+                      className={clsx(
+                        "flex-1 rounded-xl border py-2 text-xs font-semibold cursor-pointer",
+                        durationType === dt
+                          ? "border-indigo-600 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
+                          : "border-slate-200 dark:border-slate-700"
+                      )}
+                    >
+                      {dt}
+                    </button>
                   ))}
-                </select>
+                </div>
               </div>
             </div>
+
+            <div className="grid gap-3 sm:grid-cols-2 items-end">
+              <label className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium dark:border-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isCoordinator}
+                  onChange={(e) => setIsCoordinator(e.target.checked)}
+                />
+                <span>Coordinación [COR] (SIN_GRUPO_WA)</span>
+              </label>
+              <div>
+                <label className="mb-1 block text-xs font-medium">
+                  {isCoordinator ? "Teléfono personal coordinador" : "Nombre grupo WhatsApp"}
+                </label>
+                {isCoordinator ? (
+                  <input
+                    value={contactPhone}
+                    onChange={(e) => setContactPhone(e.target.value)}
+                    placeholder="Ej. 73228814 (opcional)"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  />
+                ) : (
+                  <input
+                    value={whatsappGroupName}
+                    onChange={(e) => setWhatsappGroupName(e.target.value)}
+                    placeholder="Ej. MIC XXXV - VIRTUAL"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  />
+                )}
+              </div>
+            </div>
+
+            <ZoomAvailabilityPicker
+              value={zoomAccountId}
+              onChange={setZoomAccountId}
+              daysOfWeek={daysOfWeek}
+              startTime={startTime}
+              endTime={endTime}
+            />
 
             <div>
               <label className="mb-1 block text-xs font-medium">Días</label>
@@ -358,16 +432,16 @@ export default function ProgramasPage() {
               </div>
             </div>
 
-            {pendingIssues && pendingIssues.length > 0 && (
+            {(pendingIssues && pendingIssues.length > 0) || serverConflict ? (
               <div className="space-y-2">
                 <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
-                  Se detectaron conflictos de horario con esta configuración:
+                  {serverConflict || "Se detectaron conflictos de horario con esta configuración:"}
                 </p>
-                {pendingIssues.slice(0, 4).map((iss, idx) => (
+                {pendingIssues?.slice(0, 4).map((iss, idx) => (
                   <ConflictBadge key={idx} issue={iss} />
                 ))}
               </div>
-            )}
+            ) : null}
 
             <div className="flex justify-end gap-2 pt-2">
               <button
@@ -375,12 +449,13 @@ export default function ProgramasPage() {
                 onClick={() => {
                   setShowCreate(false);
                   setPendingIssues(null);
+                  setServerConflict(null);
                 }}
                 className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium dark:border-slate-700 cursor-pointer"
               >
                 Cancelar
               </button>
-              {pendingIssues ? (
+              {pendingIssues || serverConflict ? (
                 <button
                   type="button"
                   disabled={saving}

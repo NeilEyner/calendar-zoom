@@ -4,13 +4,13 @@ import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
-import { ArrowLeft, Save, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowLeft, Download, FolderCheck, Save, Sparkles, Trash2, X } from "lucide-react";
 import clsx from "clsx";
 import { addDays, checkCandidate, expandPrograms, laPazNow, mondayOf, type Issue } from "@/lib/scheduling";
 import { buildMeetingTitle, shortName } from "@/lib/text";
 import { ConflictBadge } from "@/components/ConflictBadge";
 import { CopyButton } from "@/components/CopyButton";
-import type { PlatformServerDto, ProgramDto, SessionDto, ZoomAccountDto } from "@/lib/types";
+import type { FolderMovementDto, PlatformServerDto, ProgramDto, SessionDto, ZoomAccountDto } from "@/lib/types";
 
 const fetcher = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : null));
 const DAYS = [
@@ -32,12 +32,43 @@ export default function ProgramDetailPage({ params }: { params: Promise<{ id: st
   const { data: accounts = [] } = useSWR<ZoomAccountDto[]>("/api/zoom-accounts", fetcher);
   const { data: platforms = [] } = useSWR<PlatformServerDto[]>("/api/platforms", fetcher);
   const { data: sessions = [] } = useSWR<SessionDto[]>(`/api/sessions?programId=${id}`, fetcher);
+  const { data: folderMovements = [], mutate: mutateFolders } = useSWR<FolderMovementDto[]>(
+    `/api/folder-movements?programId=${id}`,
+    fetcher
+  );
 
   const [form, setForm] = useState<Partial<ProgramDto>>({});
   const [issues, setIssues] = useState<Issue[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState("");
   const [moduleModal, setModuleModal] = useState<string | null>(null);
+
+  const [fMilestone, setFMilestone] = useState<FolderMovementDto["milestone"]>("APERTURA_ACTA");
+  const [fResponsible, setFResponsible] = useState("");
+  const [fDest, setFDest] = useState("");
+  const [fNotes, setFNotes] = useState("");
+
+  async function handleAddFolderMovement(e: React.FormEvent) {
+    e.preventDefault();
+    if (!fResponsible.trim()) return;
+    const res = await fetch("/api/folder-movements", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        programId: id,
+        milestone: fMilestone,
+        responsible: fResponsible,
+        destinationArea: fDest || null,
+        notes: fNotes || null,
+      }),
+    });
+    if (res.ok) {
+      setFResponsible("");
+      setFDest("");
+      setFNotes("");
+      mutateFolders();
+    }
+  }
 
   useEffect(() => {
     if (program) {
@@ -513,9 +544,73 @@ export default function ProgramDetailPage({ params }: { params: Promise<{ id: st
                   {s.sessionDone ? "✓ Realizada" : "Pendiente"}
                 </span>
                 <span className={s.youtubeUploaded ? "text-rose-600 font-semibold" : "text-slate-400"}>
-                  {s.youtubeUploaded ? "📹 YouTube OK" : "Sin YouTube"}
+                  {s.youtubeUploaded ? "YouTube OK" : "Sin YouTube"}
                 </span>
               </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Trazabilidad física de carpetas y actas (3 hitos) + Exportación */}
+      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <FolderCheck className="h-5 w-5 text-indigo-600" />
+            <h2 className="text-base font-bold">Trazabilidad física de carpetas y actas</h2>
+          </div>
+          <a
+            href={`/api/programs/${id}/export`}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Exportar CSV (Excel)</span>
+          </a>
+        </div>
+
+        <form onSubmit={handleAddFolderMovement} className="grid gap-2 sm:grid-cols-4">
+          <select
+            value={fMilestone}
+            onChange={(e) => setFMilestone(e.target.value as FolderMovementDto["milestone"])}
+            className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+          >
+            <option value="APERTURA_ACTA">1. Apertura de acta</option>
+            <option value="RECEPCION_PARTICIPANTES">2. Recepción participantes</option>
+            <option value="RETIRO_CIERRE">3. Retiro / cierre carpeta</option>
+          </select>
+          <input
+            value={fResponsible}
+            onChange={(e) => setFResponsible(e.target.value)}
+            placeholder="Quién entrega / retira"
+            required
+            className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+          />
+          <input
+            value={fDest}
+            onChange={(e) => setFDest(e.target.value)}
+            placeholder={fMilestone === "RETIRO_CIERRE" ? "Destino / área" : "Observaciones"}
+            className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+          />
+          <button
+            type="submit"
+            className="rounded-xl bg-indigo-600 px-3 py-2 text-xs font-medium text-white hover:bg-indigo-700 cursor-pointer"
+          >
+            Registrar hito
+          </button>
+        </form>
+
+        <div className="space-y-1.5">
+          {folderMovements.map((fm) => (
+            <div key={fm.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 px-3 py-2 text-xs dark:border-slate-800">
+              <div>
+                <span className="font-semibold text-indigo-600 dark:text-indigo-400">{fm.milestone}</span>
+                <span className="ml-2 font-medium">{fm.responsible}</span>
+                {fm.destinationArea && <span className="ml-2 text-slate-500">→ {fm.destinationArea}</span>}
+                {fm.notes && <span className="ml-2 text-slate-400">({fm.notes})</span>}
+              </div>
+              <span className="font-mono text-[11px] text-slate-400">
+                {new Date(fm.occurredAt).toLocaleString("es-BO")}
+              </span>
             </div>
           ))}
         </div>

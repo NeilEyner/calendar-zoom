@@ -24,6 +24,7 @@ const createSchema = z.object({
   email: z.string().email().nullable().optional().or(z.literal("")),
   fixedLink: z.string().max(500).nullable().optional(),
   notes: z.string().max(2000).nullable().optional(),
+  status: z.enum(["ACTIVA", "INACTIVA", "BLOQUEADA"]).optional(),
   sortOrder: z.number().int().optional(),
 });
 
@@ -44,6 +45,7 @@ export async function POST(req: Request) {
         email: parsed.data.email?.trim() || null,
         fixedLink: parsed.data.fixedLink?.trim() || null,
         notes: parsed.data.notes?.trim() || null,
+        status: parsed.data.status ?? "ACTIVA",
         sortOrder: parsed.data.sortOrder ?? 0,
       })
       .returning();
@@ -73,6 +75,7 @@ export async function PATCH(req: Request) {
     if (rest.email !== undefined) updates.email = rest.email?.trim() || null;
     if (rest.fixedLink !== undefined) updates.fixedLink = rest.fixedLink?.trim() || null;
     if (rest.notes !== undefined) updates.notes = rest.notes?.trim() || null;
+    if (rest.status !== undefined) updates.status = rest.status;
     if (rest.sortOrder !== undefined) updates.sortOrder = rest.sortOrder;
 
     const [updated] = await db

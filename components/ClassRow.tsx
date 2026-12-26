@@ -2,15 +2,19 @@
 
 import { useState } from "react";
 import {
+  AlertTriangle,
+  CalendarX,
   Check,
   CheckCircle2,
   ChevronDown,
   ClipboardPaste,
   Copy,
+  ExternalLink,
   Link2,
   MessageCircle,
   Pencil,
   Phone,
+  Repeat,
   Send,
   Star,
   Video,
@@ -87,6 +91,71 @@ export function ClassRow({
   const [ytInputOpen, setYtInputOpen] = useState(false);
   const [ytUrl, setYtUrl] = useState(session?.youtubeUrl ?? "");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [reschedOpen, setReschedOpen] = useState(false);
+  const [reschedDate, setReschedDate] = useState(date);
+  const [reschedReason, setReschedReason] = useState("");
+  const [busyAction, setBusyAction] = useState(false);
+
+  async function handleMarkNotTaught() {
+    if (busyAction) return;
+    setBusyAction(true);
+    try {
+      const res = await fetch("/api/sessions/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          programId: program.id,
+          date,
+          isCancelled: !session?.isCancelled,
+          cancelReason: session?.isCancelled ? null : "Marcado como no dictada desde calendario",
+        }),
+      });
+      if (res.ok) {
+        onToast?.(session?.isCancelled ? "Sesión reactivada" : "Marcada como No se dictó");
+      }
+    } finally {
+      setBusyAction(false);
+    }
+  }
+
+  async function handleRescheduleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!reschedDate || !reschedReason.trim() || busyAction) return;
+    setBusyAction(true);
+    try {
+      const res = await fetch("/api/sessions/reschedule", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          programId: program.id,
+          originalDate: date,
+          newDate: reschedDate,
+          newStartTime: (start ?? "19:00").slice(0, 5),
+          newEndTime: (end ?? "21:00").slice(0, 5),
+          newZoomAccountId: session?.zoomAccountId ?? program.zoomAccountId,
+          reason: reschedReason,
+        }),
+      });
+      if (res.status === 409) {
+        const err = await res.json();
+        onToast?.(err.error || "Conflicto Zoom en la fecha destino");
+        return;
+      }
+      if (res.ok) {
+        setReschedOpen(false);
+        setReschedReason("");
+        onToast?.(`Reprogramada a ${reschedDate}`);
+      }
+    } finally {
+      setBusyAction(false);
+    }
+  }
+
+  async function handleCopyMissingTeacherAlert() {
+    const msg = `ALERTA DOCENTE: ${shortName(program)} (${program.modality ?? "VIRTUAL"}) - MOD ${(mod ?? 0) + 1} requiere asignación de docente (grado, nombre y teléfono).`;
+    await copyToClipboard(msg);
+    onToast?.("Aviso de falta de docente copiado");
+  }
 
   const start = session?.startTime ?? program.startTime;
   const end = session?.endTime ?? program.endTime;
@@ -481,6 +550,71 @@ export function ClassRow({
             {session?.notes && <p className="italic">{session.notes}</p>}
             {!program.fullName && !platform && !program.generalNotes && !session?.notes && (
               <p className="text-slate-400">Sin notas ni detalles.</p>
+            )}
+
+            <div className="flex flex-wrap gap-1.5 pt-2">
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={handleMarkNotTaught}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <CalendarX className="h-3.5 w-3.5 text-rose-500" />
+                <span>{session?.isCancelled ? "Reactivar sesión" : "No se dictó"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setReschedOpen((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <Repeat className="h-3.5 w-3.5 text-indigo-500" />
+                <span>Reprogramar</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyMissingTeacherAlert}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
+                <span>Aviso falta docente</span>
+              </button>
+              {platform && (
+                <a
+                  href={platformUrl(platform.domain, program.platformPath)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <ExternalLink className="h-3.5 w-3.5 text-indigo-500" />
+                  <span>Plataforma</span>
+                </a>
+              )}
+            </div>
+
+            {reschedOpen && (
+              <form onSubmit={handleRescheduleSubmit} className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl bg-slate-50 p-2 dark:bg-slate-950">
+                <input
+                  type="date"
+                  value={reschedDate}
+                  onChange={(e) => setReschedDate(e.target.value)}
+                  required
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                />
+                <input
+                  value={reschedReason}
+                  onChange={(e) => setReschedReason(e.target.value)}
+                  placeholder="Motivo de reprogramación"
+                  required
+                  className="flex-1 min-w-[140px] rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                />
+                <button
+                  type="submit"
+                  disabled={busyAction}
+                  className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-700 cursor-pointer"
+                >
+                  Mover
+                </button>
+              </form>
             )}
           </div>
         )}

@@ -1,9 +1,12 @@
+export type ZoomAccountStatus = "ACTIVA" | "INACTIVA" | "BLOQUEADA";
+
 export interface ZoomAccountDto {
   id: string;
   name: string;
   email: string | null;
   fixedLink: string | null;
   notes: string | null;
+  status?: ZoomAccountStatus;
   sortOrder: number;
 }
 
@@ -24,8 +27,14 @@ export interface ProgramDto {
   currentModule: number | null;
   currentSession: number | null;
   totalSessions: number;
+  durationType?: "3S" | "4S" | "8S" | "CUSTOM";
+  teacherDegree?: string | null;
   teacherName: string | null;
+  teacherPhone?: string | null;
   pendingTeacherUpdate: boolean;
+  channelType?: "GRUPO_WA" | "PERSONAL_COR";
+  whatsappGroupName?: string | null;
+  coordinatorName?: string | null;
   zoomAccountId: string | null;
   daysOfWeek: number[];
   startTime: string | null;
@@ -63,9 +72,82 @@ export interface SessionDto {
   linkSentTeacher: boolean;
   linkSentGroup: boolean;
   sessionDone: boolean;
+  isCancelled?: boolean;
+  cancelReason?: string | null;
+  rescheduledFromDate?: string | null;
+  rescheduledReason?: string | null;
   youtubeUploaded: boolean;
   youtubeUrl: string | null;
   notes: string | null;
+}
+
+export interface ZoomMeetingDto {
+  id: string;
+  zoomAccountId: string;
+  title: string;
+  meetingType: "REUNION" | "TRAMITE" | "DEFENSA" | "BLOQUEO";
+  date: string;
+  startTime: string;
+  endTime: string;
+  requester: string | null;
+  status: "ACTIVA" | "CANCELADA";
+  notes: string | null;
+}
+
+export interface SessionRescheduleDto {
+  id: string;
+  programId: string;
+  sessionId: string | null;
+  originalDate: string;
+  newDate: string;
+  newStartTime: string;
+  newEndTime: string;
+  newZoomAccountId: string | null;
+  reason: string;
+  userName: string;
+  status: "ACTIVA" | "ANULADA";
+  createdAt: string;
+}
+
+export interface FolderMovementDto {
+  id: string;
+  programId: string;
+  milestone: "APERTURA_ACTA" | "RECEPCION_PARTICIPANTES" | "RETIRO_CIERRE";
+  responsible: string;
+  destinationArea: string | null;
+  occurredAt: string;
+  notes: string | null;
+  recordedBy: string;
+}
+
+export interface MonographDto {
+  id: string;
+  programId: string;
+  monoStatus: "EN_CURSO" | "POR_TERMINAR" | "URGENTE" | "ENTREGA_REGISTRADA" | "CARPETA_CIERRE_LISTA";
+  dueDate: string | null;
+  deliveredAt: string | null;
+  notes: string | null;
+}
+
+export type AccountAvailabilityStatus =
+  | "libre"
+  | "ocupada_por_clase"
+  | "ocupada_por_reunion_zoom"
+  | "reprogramada_entrante"
+  | "inactiva_bloqueada";
+
+export interface AccountAvailabilityItem {
+  accountId: string;
+  name: string;
+  accountStatus: ZoomAccountStatus;
+  availability: AccountAvailabilityStatus;
+  conflicts: {
+    date: string;
+    start: string;
+    end: string;
+    label: string;
+    kind: AccountAvailabilityStatus;
+  }[];
 }
 
 export interface NoteDto {

@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { programs } from "@/db/schema";
 import { handleApiError, requireSession, scoped } from "@/lib/workspace";
 import { parseVersion } from "@/lib/text";
+import { recordAudit } from "@/lib/audit";
 
 const patchProgramSchema = z.object({
   code: z.string().max(40).nullable().optional(),
@@ -14,8 +15,14 @@ const patchProgramSchema = z.object({
   currentModule: z.number().int().min(1).nullable().optional(),
   currentSession: z.number().int().min(1).nullable().optional(),
   totalSessions: z.number().int().min(1).max(50).optional(),
+  durationType: z.enum(["3S", "4S", "8S", "CUSTOM"]).optional(),
+  teacherDegree: z.string().max(40).nullable().optional(),
   teacherName: z.string().max(200).nullable().optional(),
+  teacherPhone: z.string().max(40).nullable().optional(),
   pendingTeacherUpdate: z.boolean().optional(),
+  channelType: z.enum(["GRUPO_WA", "PERSONAL_COR"]).optional(),
+  whatsappGroupName: z.string().max(200).nullable().optional(),
+  coordinatorName: z.string().max(150).nullable().optional(),
   zoomAccountId: z.string().uuid().nullable().optional(),
   daysOfWeek: z.array(z.number().int().min(1).max(7)).optional(),
   startTime: z.string().nullable().optional(),
@@ -83,8 +90,14 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     if (d.currentModule !== undefined) updates.currentModule = d.currentModule;
     if (d.currentSession !== undefined) updates.currentSession = d.currentSession;
     if (d.totalSessions !== undefined) updates.totalSessions = d.totalSessions;
+    if (d.durationType !== undefined) updates.durationType = d.durationType;
+    if (d.teacherDegree !== undefined) updates.teacherDegree = d.teacherDegree?.trim() || null;
     if (d.teacherName !== undefined) updates.teacherName = d.teacherName?.trim() || null;
+    if (d.teacherPhone !== undefined) updates.teacherPhone = d.teacherPhone?.trim() || null;
     if (d.pendingTeacherUpdate !== undefined) updates.pendingTeacherUpdate = d.pendingTeacherUpdate;
+    if (d.channelType !== undefined) updates.channelType = d.channelType;
+    if (d.whatsappGroupName !== undefined) updates.whatsappGroupName = d.whatsappGroupName?.trim() || null;
+    if (d.coordinatorName !== undefined) updates.coordinatorName = d.coordinatorName?.trim() || null;
     if (d.zoomAccountId !== undefined) updates.zoomAccountId = d.zoomAccountId;
     if (d.daysOfWeek !== undefined) updates.daysOfWeek = d.daysOfWeek;
     if (d.startTime !== undefined) updates.startTime = d.startTime || null;
@@ -115,6 +128,14 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     if (!updated) {
       return NextResponse.json({ error: "Programa no encontrado" }, { status: 404 });
     }
+    await recordAudit({
+      workspaceId: session.workspaceId,
+      tableName: "programs",
+      recordId: updated.id,
+      action: "UPDATE",
+      afterData: updates,
+      userName: session.role,
+    });
     return NextResponse.json(updated);
   } catch (err) {
     return handleApiError(err);

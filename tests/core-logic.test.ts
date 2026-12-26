@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PROGRAMS, ZOOM_ACCOUNTS } from "@/db/seed-data";
-import { expandPrograms, findIssues, freeNow, mondayOf } from "@/lib/scheduling";
+import { computeAccountsAvailability, expandPrograms, findIssues, freeNow, mondayOf } from "@/lib/scheduling";
 import { advance, isGreenSession, suggestFlag } from "@/lib/progression";
 import { buildMeetingTitle, parseVersion, renderTemplate, whatsappUrl } from "@/lib/text";
 import { projectSessionForDate } from "@/lib/ui-format";
@@ -114,5 +114,91 @@ describe("Lógica de agenda, progresión y textos", () => {
     expect(coordinatorNoTeacher.moduleNumber).toBe(3);
     expect(coordinatorNoTeacher.sessionNumber).toBe(2);
     expect(coordinatorNoTeacher.waitingTeacher).toBe(false);
+  });
+
+  it("computeAccountsAvailability detecta clases, reuniones, reprogramaciones aisladas, cuentas bloqueadas y sharedGroupKey", () => {
+    const accounts = [
+      { id: "a1", name: "ZOOM 15", status: "ACTIVA" as const },
+      { id: "a2", name: "ZOOM 16", status: "ACTIVA" as const },
+      { id: "a3", name: "ZOOM G46", status: "ACTIVA" as const },
+      { id: "a4", name: "ZOOM 18", status: "BLOQUEADA" as const },
+    ];
+    const programs = [
+      {
+        id: "p1",
+        code: "DESC",
+        versionRaw: "CXV A",
+        zoomAccountId: "a3",
+        daysOfWeek: [5],
+        startTime: "18:00",
+        endTime: "22:00",
+        status: "ACTIVO",
+        occupiesZoom: true,
+        sharedGroupKey: "DESC-CXV-G46",
+      },
+      {
+        id: "p2",
+        code: "MIAMLDS",
+        versionRaw: "VI",
+        zoomAccountId: "a1",
+        daysOfWeek: [4],
+        startTime: "19:00",
+        endTime: "21:00",
+        status: "ACTIVO",
+        occupiesZoom: true,
+      },
+    ];
+    const reschedules = [
+      {
+        programId: "p2",
+        originalDate: "2026-12-24",
+        newDate: "2026-12-28", // Lunes
+        newStartTime: "19:00",
+        newEndTime: "21:00",
+        newZoomAccountId: "a2",
+        status: "ACTIVA",
+      },
+    ];
+    const meetings = [
+      {
+        id: "m1",
+        zoomAccountId: "a1",
+        title: "Defensa Monografía",
+        date: "2026-12-28",
+        startTime: "19:00",
+        endTime: "20:30",
+        status: "ACTIVA",
+      },
+    ];
+
+    const res = computeAccountsAvailability({
+      accounts,
+      programs,
+      reschedules,
+      meetings,
+      from: "2026-12-28",
+      to: "2026-12-28",
+      dates: ["2026-12-28"],
+      startTime: "19:00",
+      endTime: "21:00",
+    });
+
+    expect(res.find((r) => r.accountId === "a1")?.availability).toBe("ocupada_por_reunion_zoom");
+    expect(res.find((r) => r.accountId === "a2")?.availability).toBe("reprogramada_entrante");
+    expect(res.find((r) => r.accountId === "a3")?.availability).toBe("libre");
+    expect(res.find((r) => r.accountId === "a4")?.availability).toBe("inactiva_bloqueada");
+
+    // Paralelo B compartiendo sala con Paralelo A el viernes
+    const sharedRes = computeAccountsAvailability({
+      accounts,
+      programs,
+      from: "2026-12-25",
+      to: "2026-12-25",
+      dates: ["2026-12-25"],
+      startTime: "18:00",
+      endTime: "22:00",
+      sharedGroupKey: "DESC-CXV-G46",
+    });
+    expect(sharedRes.find((r) => r.accountId === "a3")?.availability).toBe("libre");
   });
 });

@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, lte } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { programs } from "@/db/schema";
+import { programs, sessionReschedules, sessions, zoomAccounts, zoomMeetings } from "@/db/schema";
 import { handleApiError, requireSession, scoped } from "@/lib/workspace";
 import { parseVersion, versionSearchKeys } from "@/lib/text";
+import { addDays, computeAccountsAvailability, laPazNow } from "@/lib/scheduling";
+import { recordAudit } from "@/lib/audit";
 
 const programInputSchema = z.object({
   code: z.string().max(40).nullable().optional(),
@@ -14,8 +16,15 @@ const programInputSchema = z.object({
   currentModule: z.number().int().min(1).nullable().optional(),
   currentSession: z.number().int().min(1).nullable().optional(),
   totalSessions: z.number().int().min(1).max(50).optional(),
+  durationType: z.enum(["3S", "4S", "8S", "CUSTOM"]).optional(),
+  teacherDegree: z.string().max(40).nullable().optional(),
   teacherName: z.string().max(200).nullable().optional(),
+  teacherPhone: z.string().max(40).nullable().optional(),
   pendingTeacherUpdate: z.boolean().optional(),
+  channelType: z.enum(["GRUPO_WA", "PERSONAL_COR"]).optional(),
+  whatsappGroupName: z.string().max(200).nullable().optional(),
+  coordinatorName: z.string().max(150).nullable().optional(),
+  confirmOverlap: z.boolean().optional(),
   zoomAccountId: z.string().uuid().nullable().optional(),
   daysOfWeek: z.array(z.number().int().min(1).max(7)).optional(),
   startTime: z.string().nullable().optional(),
@@ -89,6 +98,53 @@ export async function POST(req: Request) {
 
     const v = parseVersion(parsed.data.versionRaw);
     const isMono = parsed.data.status === "MONOGRAFIA";
+    const occupiesZoom = parsed.data.occupiesZoom ?? (!isMono && Boolean(parsed.data.zoomAccountId));
+
+    // Validación de disponibilidad Zoom en servidor (clases + reprogramaciones + reuniones)
+    if (
+      occupiesZoom &&
+      parsed.data.zoomAccountId &&
+      (parsed.data.daysOfWeek?.length ?? 0) > 0 &&
+      parsed.data.startTime &&
+      parsed.data.endTime &&
+      !parsed.data.confirmOverlap
+    ) {
+      const from = laPazNow().date;
+      const to = addDays(from, 30);
+      const [accRows, progRows, sessRows, reschedRows, meetingRows] = await Promise.all([
+        db.select().from(zoomAccounts).where(scoped(zoomAccounts, session.workspaceId, eq(zoomAccounts.id, parsed.data.zoomAccountId))),
+        db.select().from(programs).where(scoped(programs, session.workspaceId, isNull(programs.archivedAt))),
+        db.select().from(sessions).where(scoped(sessions, session.workspaceId, gte(sessions.date, from), lte(sessions.date, to))),
+        db.select().from(sessionReschedules).where(scoped(sessionReschedules, session.workspaceId, and(eq(sessionReschedules.status, "ACTIVA"), gte(sessionReschedules.newDate, from), lte(sessionReschedules.newDate, to)))),
+        db.select().from(zoomMeetings).where(scoped(zoomMeetings, session.workspaceId, and(eq(zoomMeetings.status, "ACTIVA"), gte(zoomMeetings.date, from), lte(zoomMeetings.date, to)))),
+      ]);
+      const avail = computeAccountsAvailability({
+        accounts: accRows.map((a) => ({ id: a.id, name: a.name, status: a.status })),
+        programs: progRows,
+        sessions: sessRows,
+        reschedules: reschedRows,
+        meetings: meetingRows,
+        from,
+        to,
+        daysOfWeek: parsed.data.daysOfWeek ?? [],
+        startTime: parsed.data.startTime,
+        endTime: parsed.data.endTime,
+        sharedGroupKey: parsed.data.sharedGroupKey ?? null,
+      });
+      if (avail[0] && avail[0].availability !== "libre") {
+        return NextResponse.json(
+          { error: "Conflicto de horario Zoom", availability: avail[0].availability, conflicts: avail[0].conflicts },
+          { status: 409 }
+        );
+      }
+    }
+
+    const isCor = parsed.data.isCoordinator ?? false;
+    const channelType = parsed.data.channelType ?? (isCor ? "PERSONAL_COR" : "GRUPO_WA");
+    const whatsappGroupName =
+      channelType === "PERSONAL_COR"
+        ? parsed.data.whatsappGroupName?.trim() || "SIN_GRUPO_WA"
+        : parsed.data.whatsappGroupName?.trim() || null;
 
     const [created] = await db
       .insert(programs)
@@ -102,17 +158,23 @@ export async function POST(req: Request) {
         currentModule: parsed.data.currentModule ?? 1,
         currentSession: parsed.data.currentSession ?? 1,
         totalSessions: parsed.data.totalSessions ?? 4,
+        durationType: parsed.data.durationType ?? (parsed.data.totalSessions === 8 ? "8S" : parsed.data.totalSessions === 3 ? "3S" : "4S"),
+        teacherDegree: parsed.data.teacherDegree?.trim() || null,
         teacherName: parsed.data.teacherName?.trim() || null,
+        teacherPhone: parsed.data.teacherPhone?.trim() || null,
         pendingTeacherUpdate: parsed.data.pendingTeacherUpdate ?? false,
+        channelType,
+        whatsappGroupName,
+        coordinatorName: parsed.data.coordinatorName?.trim() || null,
         zoomAccountId: parsed.data.zoomAccountId ?? null,
         daysOfWeek: parsed.data.daysOfWeek ?? [],
         startTime: parsed.data.startTime || null,
         endTime: parsed.data.endTime || null,
         status: parsed.data.status ?? "ACTIVO",
         priority: parsed.data.priority ?? "NORMAL",
-        isCoordinator: parsed.data.isCoordinator ?? false,
+        isCoordinator: isCor,
         managedByMe: parsed.data.managedByMe ?? !isMono,
-        occupiesZoom: parsed.data.occupiesZoom ?? Boolean(parsed.data.zoomAccountId),
+        occupiesZoom,
         flagColor: parsed.data.flagColor ?? null,
         flagNote: parsed.data.flagNote?.trim() || null,
         starred: parsed.data.starred ?? false,
@@ -125,6 +187,15 @@ export async function POST(req: Request) {
         generalNotes: parsed.data.generalNotes?.trim() || null,
       })
       .returning();
+
+    await recordAudit({
+      workspaceId: session.workspaceId,
+      tableName: "programs",
+      recordId: created.id,
+      action: "INSERT",
+      afterData: created,
+      userName: session.role,
+    });
 
     return NextResponse.json(created, { status: 201 });
   } catch (err) {

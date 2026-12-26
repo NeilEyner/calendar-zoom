@@ -5,6 +5,15 @@ import {
   uniqueIndex, index,
 } from "drizzle-orm/pg-core";
 
+export const zoomAccountStatus = pgEnum("zoom_account_status", ["ACTIVA", "INACTIVA", "BLOQUEADA"]);
+export const durationType = pgEnum("duration_type", ["3S", "4S", "8S", "CUSTOM"]);
+export const channelType = pgEnum("channel_type", ["GRUPO_WA", "PERSONAL_COR"]);
+export const zoomMeetingType = pgEnum("zoom_meeting_type", ["REUNION", "TRAMITE", "DEFENSA", "BLOQUEO"]);
+export const zoomMeetingStatus = pgEnum("zoom_meeting_status", ["ACTIVA", "CANCELADA"]);
+export const rescheduleStatus = pgEnum("reschedule_status", ["ACTIVA", "ANULADA"]);
+export const folderMilestone = pgEnum("folder_milestone", ["APERTURA_ACTA", "RECEPCION_PARTICIPANTES", "RETIRO_CIERRE"]);
+export const monographStatus = pgEnum("monograph_status", ["EN_CURSO", "POR_TERMINAR", "URGENTE", "ENTREGA_REGISTRADA", "CARPETA_CIERRE_LISTA"]);
+
 export const programStatus = pgEnum("program_status", ["ACTIVO", "MONOGRAFIA", "POR_TERMINAR", "PAUSADO", "FINALIZADO"]);
 export const flagColor = pgEnum("flag_color", ["VERDE", "AMARILLO", "NARANJA", "ROJO"]);
 export const priority = pgEnum("priority", ["NORMAL", "URGENTE"]);
@@ -48,6 +57,7 @@ export const zoomAccounts = pgTable("zoom_accounts", {
   email: text("email"),
   fixedLink: text("fixed_link"),                 // enlace fijo/recurrente (opcional)
   notes: text("notes"),                          // claves/PIN van AQUÍ o en notes (solo admin, nunca en vista pública)
+  status: zoomAccountStatus("status").notNull().default("ACTIVA"),
   sortOrder: integer("sort_order").notNull().default(0),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   ...stamps,
@@ -74,8 +84,14 @@ export const programs = pgTable("programs", {
   currentModule: integer("current_module"),
   currentSession: integer("current_session"),
   totalSessions: integer("total_sessions").notNull().default(4),
+  durationType: durationType("duration_type").notNull().default("4S"),
+  teacherDegree: text("teacher_degree"),
   teacherName: text("teacher_name"),
+  teacherPhone: text("teacher_phone"),
   pendingTeacherUpdate: boolean("pending_teacher_update").notNull().default(false),
+  channelType: channelType("channel_type").notNull().default("GRUPO_WA"),
+  whatsappGroupName: text("whatsapp_group_name"), // en [COR] sin grupo usar "SIN_GRUPO_WA"
+  coordinatorName: text("coordinator_name"),
   zoomAccountId: uuid("zoom_account_id").references(() => zoomAccounts.id, { onDelete: "set null" }),
   daysOfWeek: integer("days_of_week").array().notNull().default([]), // ISO: 1=Lun … 7=Dom
   startTime: time("start_time"),                 // "HH:MM:SS" → usar slice(0,5)
@@ -116,6 +132,10 @@ export const sessions = pgTable("sessions", {
   linkSentTeacher: boolean("link_sent_teacher").notNull().default(false), // "--" parte 1
   linkSentGroup: boolean("link_sent_group").notNull().default(false),     // "--" parte 2
   sessionDone: boolean("session_done").notNull().default(false),
+  isCancelled: boolean("is_cancelled").notNull().default(false),
+  cancelReason: text("cancel_reason"),
+  rescheduledFromDate: date("rescheduled_from_date", { mode: "string" }),
+  rescheduledReason: text("rescheduled_reason"),
   youtubeUploaded: boolean("youtube_uploaded").notNull().default(false),
   youtubeUrl: text("youtube_url"),
   notes: text("notes"),
@@ -148,3 +168,78 @@ export const messageTemplates = pgTable("message_templates", {
   sortOrder: integer("sort_order").notNull().default(0),
   ...stamps,
 });
+
+// ───────── Reuniones y trámites Zoom (bloquean disponibilidad) ─────────
+export const zoomMeetings = pgTable("zoom_meetings", {
+  id: id(),
+  workspaceId: ws(),
+  zoomAccountId: uuid("zoom_account_id").notNull().references(() => zoomAccounts.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  meetingType: zoomMeetingType("meeting_type").notNull().default("REUNION"),
+  date: date("date", { mode: "string" }).notNull(),
+  startTime: time("start_time").notNull(),
+  endTime: time("end_time").notNull(),
+  requester: text("requester"),
+  status: zoomMeetingStatus("status").notNull().default("ACTIVA"),
+  notes: text("notes"),
+  ...stamps,
+}, (t) => [index("zm_ws_date_acc").on(t.workspaceId, t.zoomAccountId, t.date)]);
+
+// ───────── Reprogramaciones aisladas de sesión (con historial) ─────────
+export const sessionReschedules = pgTable("session_reschedules", {
+  id: id(),
+  workspaceId: ws(),
+  programId: uuid("program_id").notNull().references(() => programs.id, { onDelete: "cascade" }),
+  sessionId: uuid("session_id").references(() => sessions.id, { onDelete: "set null" }),
+  originalDate: date("original_date", { mode: "string" }).notNull(),
+  newDate: date("new_date", { mode: "string" }).notNull(),
+  newStartTime: time("new_start_time").notNull(),
+  newEndTime: time("new_end_time").notNull(),
+  newZoomAccountId: uuid("new_zoom_account_id").references(() => zoomAccounts.id, { onDelete: "set null" }),
+  reason: text("reason").notNull(),
+  userName: text("user_name").notNull(),
+  status: rescheduleStatus("status").notNull().default("ACTIVA"),
+  createdAt: stamps.createdAt,
+}, (t) => [
+  index("resched_ws_orig").on(t.workspaceId, t.programId, t.originalDate),
+  index("resched_ws_new").on(t.workspaceId, t.newZoomAccountId, t.newDate),
+]);
+
+// ───────── Trazabilidad física de carpetas y actas (3 hitos) ─────────
+export const folderMovements = pgTable("folder_movements", {
+  id: id(),
+  workspaceId: ws(),
+  programId: uuid("program_id").notNull().references(() => programs.id, { onDelete: "cascade" }),
+  milestone: folderMilestone("milestone").notNull(),
+  responsible: text("responsible").notNull(),
+  destinationArea: text("destination_area"),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+  notes: text("notes"),
+  recordedBy: text("recorded_by").notNull(),
+  createdAt: stamps.createdAt,
+}, (t) => [index("fold_ws_prog").on(t.workspaceId, t.programId, t.milestone)]);
+
+// ───────── Control de monografías y cierre ─────────
+export const monographs = pgTable("monographs", {
+  id: id(),
+  workspaceId: ws(),
+  programId: uuid("program_id").notNull().references(() => programs.id, { onDelete: "cascade" }),
+  monoStatus: monographStatus("mono_status").notNull().default("EN_CURSO"),
+  dueDate: date("due_date", { mode: "string" }),
+  deliveredAt: date("delivered_at", { mode: "string" }),
+  notes: text("notes"),
+  ...stamps,
+}, (t) => [uniqueIndex("mono_prog_uniq").on(t.programId), index("mono_ws_status").on(t.workspaceId, t.monoStatus)]);
+
+// ───────── Auditoría de cambios ─────────
+export const auditLogs = pgTable("audit_logs", {
+  id: id(),
+  workspaceId: ws(),
+  tableName: text("table_name").notNull(),
+  recordId: uuid("record_id").notNull(),
+  action: text("action").notNull(),
+  beforeData: jsonb("before_data"),
+  afterData: jsonb("after_data"),
+  userName: text("user_name"),
+  createdAt: stamps.createdAt,
+}, (t) => [index("audit_ws_table").on(t.workspaceId, t.tableName, t.createdAt)]);
