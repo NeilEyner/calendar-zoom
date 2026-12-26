@@ -10,13 +10,18 @@ import {
   ClipboardPaste,
   Copy,
   ExternalLink,
+  FolderCheck,
   Link2,
   MessageCircle,
+  Minus,
   Pencil,
   Phone,
+  Plus,
   Repeat,
   Send,
   Star,
+  UserCheck,
+  UserX,
   Video,
 } from "lucide-react";
 import clsx from "clsx";
@@ -222,147 +227,176 @@ export function ClassRow({
     onToast?.("Enlace pegado y guardado");
   }
 
+  const sysUrl = platform ? platformUrl(platform.domain, program.platformPath) : "";
+
   if (compact) {
     const showStrip = !readOnly && Boolean(onToast);
-    const isPastDay = dayKind === "past";
     return (
       <div
         className={clsx(
-          "relative space-y-2 rounded-xl px-2.5 py-2 text-xs transition-colors",
-          isPastTime && "opacity-50",
-          isNextClass && "bg-indigo-50 ring-2 ring-indigo-400 dark:bg-indigo-950/60 dark:ring-indigo-600",
-          !isNextClass && severity === "danger" && "bg-rose-50 ring-1 ring-rose-300 dark:bg-rose-950/30 dark:ring-rose-800",
-          !isNextClass && severity === "warn" && "bg-amber-50/70 ring-1 ring-amber-300 dark:bg-amber-950/30 dark:ring-amber-800",
-          !isNextClass && severity === "none" && "bg-slate-50 dark:bg-slate-800/50"
+          "relative space-y-2.5 rounded-2xl px-3 py-2.5 text-xs transition-colors",
+          isPastTime && "opacity-55",
+          session?.isCancelled && "opacity-60 ring-1 ring-rose-300 bg-rose-50/40 dark:bg-rose-950/20",
+          !session?.isCancelled && isNextClass && "bg-indigo-50 ring-2 ring-indigo-400 dark:bg-indigo-950/60 dark:ring-indigo-600",
+          !session?.isCancelled && !isNextClass && severity === "danger" && "bg-rose-50 ring-1 ring-rose-300 dark:bg-rose-950/30 dark:ring-rose-800",
+          !session?.isCancelled && !isNextClass && severity === "warn" && "bg-amber-50/70 ring-1 ring-amber-300 dark:bg-amber-950/30 dark:ring-amber-800",
+          !session?.isCancelled && !isNextClass && severity === "none" && "bg-slate-50 dark:bg-slate-800/50"
         )}
       >
-        <div className="flex items-center gap-2">
-          <span className={clsx("h-7 w-1.5 shrink-0 rounded-full", barColor)} />
+        {/* Bloque superior muy visual: Hora 12h GRANDE + Cuenta Zoom GRANDE + Programa GRANDE */}
+        <div className="flex items-start gap-2.5">
+          <span className={clsx("mt-0.5 h-10 w-1.5 shrink-0 rounded-full", barColor)} />
 
-          <span className="w-11 shrink-0 font-mono text-[11px] font-bold text-slate-700 dark:text-slate-200">
-            {shortTimeRange(start, end)}
-          </span>
-
-          <div className="flex min-w-0 flex-1 items-center gap-1.5">
-            <span className="truncate text-[13px] font-bold text-slate-900 dark:text-white">
-              {shortName(program)}
-            </span>
-            {program.starred && <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" />}
-            {program.isCoordinator && (
-              <span className="shrink-0 rounded bg-indigo-100 px-1 text-[9px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-                COR
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-sm font-extrabold tracking-tight text-slate-900 dark:text-white">
+                {shortTimeRange(start, end)}
               </span>
-            )}
-            {alerts.map((k) => (
-              <AlertBadge key={k} kind={k} compact />
-            ))}
-          </div>
 
-          <span className="shrink-0 font-mono text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-            M{mod ?? "?"}·S{ses ?? "?"}
-          </span>
-
-          {!readOnly && (
-            <span className="w-9 shrink-0 truncate text-right font-mono text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
-              {shortZoomName(account?.name)}
-            </span>
-          )}
-
-          {!showStrip && (
-            <div className="flex shrink-0 items-center gap-1" aria-label="Estado">
-              <CheckCircle2
-                className={clsx("h-4 w-4", session?.sessionDone ? "text-indigo-600" : "text-slate-300 dark:text-slate-600")}
-                aria-label={session?.sessionDone ? "Realizada" : "Pendiente"}
-              />
-              <Video
-                className={clsx("h-4 w-4", session?.youtubeUploaded ? "text-rose-600" : "text-slate-300 dark:text-slate-600")}
-                aria-label={session?.youtubeUploaded ? "Video subido" : "Sin video"}
-              />
+              {!readOnly && (
+                <span className="rounded-lg bg-indigo-600 px-2 py-0.5 font-mono text-xs font-extrabold uppercase text-white shadow-xs dark:bg-indigo-500">
+                  {account?.name ?? "SIN ZOOM"}
+                </span>
+              )}
             </div>
-          )}
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className={clsx("truncate text-[15px] font-extrabold text-slate-900 dark:text-white", session?.isCancelled && "line-through")}>
+                {shortName(program)}
+              </span>
+              {program.starred && <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />}
+              {program.isCoordinator && (
+                <span className="shrink-0 rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                  COR
+                </span>
+              )}
+              <span className="rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+                MOD {mod ?? "—"} · SES {ses ?? "—"}
+              </span>
+              {missingTeacher ? (
+                <UserX className="h-3.5 w-3.5 shrink-0 text-rose-500" aria-label="Falta docente" />
+              ) : (
+                <UserCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-label="Docente asignado" />
+              )}
+              {alerts.map((k) => (
+                <AlertBadge key={k} kind={k} compact />
+              ))}
+            </div>
+          </div>
         </div>
 
-        {/* Acciones a la vista: cero clics extra para lo más usado */}
+        {/* Solo los botones requeridos: Copiar título, Teléfono, No se dictó, Reprogramar, -1/+1, Sistema, Carpeta */}
         {showStrip && (
           <div
-            className={clsx("grid gap-1.5", isPastDay ? "grid-cols-3" : "grid-cols-6")}
+            className="grid grid-cols-8 gap-1"
             onClick={(e) => e.stopPropagation()}
           >
-            {!isPastDay && (
-              <>
-                <IconButton
-                  icon={copiedKey === "title" ? Check : Copy}
-                  size="sm"
-                  tone={copiedKey === "title" ? "emerald" : "slate"}
-                  active={copiedKey === "title"}
-                  className="w-full"
-                  label="Copiar título Zoom"
-                  onClick={() => quickCopy("title", meetingTitle, "Título copiado")}
-                />
-                <IconButton
-                  icon={copiedKey === "link" ? Check : Link2}
-                  size="sm"
-                  tone={copiedKey === "link" ? "emerald" : zoomLink ? "sky" : "amber"}
-                  active={copiedKey === "link"}
-                  attention={!zoomLink}
-                  className="w-full"
-                  label={zoomLink ? "Copiar enlace Zoom" : "Falta enlace: pegar del portapapeles y guardar"}
-                  onClick={() => (zoomLink ? quickCopy("link", zoomLink, "Enlace copiado") : pasteAndSaveLink())}
-                />
-                <IconButton
-                  icon={MessageCircle}
-                  size="sm"
-                  tone="emerald"
-                  className="w-full"
-                  label={program.contactPhone ? `WhatsApp (${program.contactPhone})` : "Abrir WhatsApp"}
-                  href={whatsappUrl(program.contactPhone, waText)}
-                  external
-                />
-                <IconButton
-                  icon={Send}
-                  size="sm"
-                  tone="emerald"
-                  toggle
-                  active={Boolean(session?.linkSentTeacher)}
-                  className="w-full"
-                  label={session?.linkSentTeacher ? "Enviado al docente (desmarcar)" : "Marcar enlace enviado al docente"}
-                  onClick={() => onToggleSession?.("linkSentTeacher")}
-                />
-              </>
-            )}
             <IconButton
-              icon={CheckCircle2}
+              icon={copiedKey === "title" ? Check : Copy}
               size="sm"
-              tone="indigo"
-              toggle
-              active={Boolean(session?.sessionDone)}
+              tone={copiedKey === "title" ? "emerald" : "slate"}
+              active={copiedKey === "title"}
               className="w-full"
-              label={session?.sessionDone ? "Clase realizada (desmarcar)" : "Marcar clase realizada"}
-              onClick={() => onToggleSession?.("sessionDone")}
+              label="Copiar título Zoom"
+              onClick={() => quickCopy("title", meetingTitle, "Título Zoom copiado")}
             />
             <IconButton
-              icon={Video}
+              icon={Phone}
+              size="sm"
+              tone={program.contactPhone ? "slate" : "amber"}
+              attention={!program.contactPhone}
+              className="w-full"
+              label={program.contactPhone ? `Tel: ${program.contactPhone} (tocar para copiar)` : "Sin teléfono"}
+              onClick={() =>
+                program.contactPhone
+                  ? quickCopy("phone", program.contactPhone, `Tel copiado: ${program.contactPhone}`)
+                  : onEdit?.()
+              }
+            />
+            <IconButton
+              icon={CalendarX}
               size="sm"
               tone="rose"
               toggle
-              active={Boolean(session?.youtubeUploaded)}
+              active={Boolean(session?.isCancelled)}
               className="w-full"
-              label={session?.youtubeUploaded ? "Video subido (desmarcar)" : "Marcar video subido"}
-              onClick={() => onToggleSession?.("youtubeUploaded")}
+              label={session?.isCancelled ? "No se dictó (reactivar)" : "No se dictó (no avanza)"}
+              onClick={handleMarkNotTaught}
             />
-            {isPastDay && onSaveYoutubeUrl && (
-              <IconButton
-                icon={Link2}
-                size="sm"
-                tone="emerald"
-                toggle
-                active={Boolean(session?.youtubeUrl)}
-                className="w-full"
-                label={session?.youtubeUrl ? "Editar enlace de YouTube" : "Pegar enlace de YouTube"}
-                onClick={() => setYtInputOpen((v) => !v)}
-              />
-            )}
+            <IconButton
+              icon={Repeat}
+              size="sm"
+              tone="indigo"
+              active={reschedOpen}
+              className="w-full"
+              label="Reprogramar sesión aislada"
+              onClick={() => setReschedOpen((v) => !v)}
+            />
+            <IconButton
+              icon={Minus}
+              size="sm"
+              className="w-full"
+              label="Retroceder sesión (-1)"
+              onClick={() => onAdvance?.(-1)}
+            />
+            <IconButton
+              icon={Plus}
+              size="sm"
+              tone="indigo"
+              className="w-full"
+              label="Avanzar sesión (+1)"
+              onClick={() => onAdvance?.(1)}
+            />
+            <IconButton
+              icon={ExternalLink}
+              size="sm"
+              tone={sysUrl ? "sky" : "slate"}
+              className="w-full"
+              label={sysUrl ? "Ir al sistema (plataforma)" : "Abrir programa"}
+              href={sysUrl || `/programas/${program.id}`}
+              external={Boolean(sysUrl)}
+              internal={!sysUrl}
+            />
+            <IconButton
+              icon={FolderCheck}
+              size="sm"
+              tone="slate"
+              className="w-full"
+              label="Carpeta / Documento"
+              href={`/programas/${program.id}`}
+              internal
+            />
           </div>
+        )}
+
+        {reschedOpen && (
+          <form
+            onSubmit={handleRescheduleSubmit}
+            onClick={(e) => e.stopPropagation()}
+            className="flex flex-wrap items-center gap-1.5 rounded-xl bg-white p-2 ring-1 ring-indigo-200 dark:bg-slate-900 dark:ring-indigo-800"
+          >
+            <input
+              type="date"
+              value={reschedDate}
+              onChange={(e) => setReschedDate(e.target.value)}
+              required
+              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-950"
+            />
+            <input
+              value={reschedReason}
+              onChange={(e) => setReschedReason(e.target.value)}
+              placeholder="Motivo de reprogramación"
+              required
+              className="flex-1 min-w-[120px] rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-950"
+            />
+            <button
+              type="submit"
+              disabled={busyAction}
+              className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-700 cursor-pointer"
+            >
+              Mover
+            </button>
+          </form>
         )}
 
         {ytInputOpen && (
@@ -420,11 +454,16 @@ export function ClassRow({
       <div className="min-w-0 flex-1 space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="font-mono text-sm font-bold text-slate-600 dark:text-slate-300">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <span className="font-mono text-base font-extrabold text-slate-900 dark:text-white">
                 {shortTimeRange(start, end)}
               </span>
-              <span className="text-base font-extrabold text-slate-900 dark:text-white">
+              {!readOnly && (
+                <span className="rounded-lg bg-indigo-600 px-2.5 py-0.5 font-mono text-sm font-extrabold uppercase text-white shadow-xs dark:bg-indigo-500">
+                  {account?.name ?? "SIN ZOOM"}
+                </span>
+              )}
+              <span className={clsx("text-lg font-extrabold text-slate-900 dark:text-white", session?.isCancelled && "line-through")}>
                 {shortName(program)}
               </span>
               {program.starred && <Star className="h-4 w-4 fill-amber-400 text-amber-400" aria-label="Destacado" />}
@@ -441,15 +480,17 @@ export function ClassRow({
             </div>
 
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-              <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                M{mod ?? "?"}·S{ses ?? "?"}/{program.totalSessions}
+              <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                MOD {mod ?? "—"} · SES {ses ?? "—"}/{program.totalSessions}
               </span>
-              {!readOnly && (
-                <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
-                  {shortZoomName(account?.name)}
-                </span>
-              )}
-              <span className="truncate">{teacher || "Sin docente"}</span>
+              <span className="inline-flex items-center gap-1 truncate">
+                {missingTeacher ? (
+                  <UserX className="h-3.5 w-3.5 shrink-0 text-rose-500" />
+                ) : (
+                  <UserCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                )}
+                <span>{teacher || "Sin docente"}</span>
+              </span>
               {!readOnly && program.contactPhone && (
                 <span className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-600 dark:text-slate-300">
                   <Phone className="h-3 w-3" />
@@ -489,6 +530,7 @@ export function ClassRow({
             program={program}
             session={session}
             account={account}
+            platform={platform}
             date={date}
             projectedModule={mod}
             projectedSession={ses}

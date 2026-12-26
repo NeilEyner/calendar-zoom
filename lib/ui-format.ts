@@ -21,11 +21,25 @@ export function shortTime(t?: string | null): string {
   return mm === "00" ? `${h}` : `${h}:${mm}`;
 }
 
-export function shortTimeRange(s?: string | null, e?: string | null): string {
-  const a = shortTime(s);
-  const b = shortTime(e);
-  if (a && b) return `${a}–${b}`;
+export function format12h(t?: string | null): string {
+  if (!t) return "";
+  const [hh, mm] = t.slice(0, 5).split(":");
+  const h24 = Number(hh);
+  if (Number.isNaN(h24)) return t.slice(0, 5);
+  const suffix = h24 >= 12 ? "PM" : "AM";
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${mm} ${suffix}`;
+}
+
+export function format12hRange(s?: string | null, e?: string | null): string {
+  const a = format12h(s);
+  const b = format12h(e);
+  if (a && b) return `${a} - ${b}`;
   return a || b || "—";
+}
+
+export function shortTimeRange(s?: string | null, e?: string | null): string {
+  return format12hRange(s, e);
 }
 
 export function shortDayHeader(date: string, today: string): { label: string; dayNum: string } {
