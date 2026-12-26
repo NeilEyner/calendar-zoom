@@ -2,12 +2,15 @@
 
 import { useState, type FormEvent } from "react";
 import {
+  AlertTriangle,
   CalendarPlus,
+  CalendarX,
   Check,
   CheckCircle2,
   ClipboardPaste,
   Copy,
   Download,
+  FolderCheck,
   Layers,
   Link2,
   Mail,
@@ -16,6 +19,7 @@ import {
   MoreHorizontal,
   Phone,
   Plus,
+  Repeat,
   Send,
   Users,
   Video,
@@ -139,8 +143,75 @@ export function ActionIcons({
   const [menuOpen, setMenuOpen] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
+  const [reschedOpen, setReschedOpen] = useState(false);
+  const [reschedDate, setReschedDate] = useState(date);
+  const [reschedReason, setReschedReason] = useState("");
+  const [busyOp, setBusyOp] = useState(false);
   const [linkDraft, setLinkDraft] = useState(program.savedZoomLink ?? "");
   const [phoneDraft, setPhoneDraft] = useState(program.contactPhone ?? "");
+
+  async function handleToggleNotTaught() {
+    if (busyOp) return;
+    setBusyOp(true);
+    try {
+      const res = await fetch("/api/sessions/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          programId: program.id,
+          date,
+          isCancelled: !session?.isCancelled,
+          cancelReason: session?.isCancelled ? null : "Marcado como no dictada",
+        }),
+      });
+      if (res.ok) {
+        vibrateShort();
+        onToast(session?.isCancelled ? "Sesión reactivada" : "Marcada como No se dictó");
+      }
+    } finally {
+      setBusyOp(false);
+    }
+  }
+
+  async function handleQuickReschedule(e: FormEvent) {
+    e.preventDefault();
+    if (!reschedDate || !reschedReason.trim() || busyOp) return;
+    setBusyOp(true);
+    try {
+      const res = await fetch("/api/sessions/reschedule", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          programId: program.id,
+          originalDate: date,
+          newDate: reschedDate,
+          newStartTime: (start || "19:00").slice(0, 5),
+          newEndTime: (end || "21:00").slice(0, 5),
+          newZoomAccountId: session?.zoomAccountId ?? program.zoomAccountId,
+          reason: reschedReason,
+        }),
+      });
+      if (res.status === 409) {
+        const err = await res.json();
+        onToast(err.error || "Conflicto Zoom en fecha destino");
+        return;
+      }
+      if (res.ok) {
+        vibrateShort();
+        setReschedOpen(false);
+        setReschedReason("");
+        onToast(`Reprogramada a ${reschedDate}`);
+      }
+    } finally {
+      setBusyOp(false);
+    }
+  }
+
+  async function handleCopyMissingTeacher() {
+    const nextMod = (mod ?? 0) + 1;
+    const msg = `ALERTA DOCENTE: ${shortName(program)} (${program.modality ?? "VIRTUAL"}) - MOD ${nextMod} requiere docente (grado, nombre y teléfono).`;
+    await copyText("teacherAlert", msg, "Aviso de falta de docente copiado");
+  }
 
   const start = (session?.startTime ?? program.startTime)?.slice(0, 5) ?? "";
   const end = (session?.endTime ?? program.endTime)?.slice(0, 5) ?? "";
@@ -272,6 +343,71 @@ export function ActionIcons({
           onClick={() => setMenuOpen((v) => !v)}
         />
       </div>
+
+      {/* Fila operativa 1-clic: No se dictó, Reprogramar aislada, Falta docente, Carpeta/Acta */}
+      <div className="grid max-w-md grid-cols-4 gap-1.5">
+        <IconButton
+          icon={CalendarX}
+          label={session?.isCancelled ? "No se dictó (tocar para reactivar)" : "Marcar No se dictó"}
+          tone="rose"
+          toggle
+          active={Boolean(session?.isCancelled)}
+          className="w-full"
+          onClick={handleToggleNotTaught}
+        />
+        <IconButton
+          icon={Repeat}
+          label="Reprogramar sesión aislada"
+          tone="indigo"
+          active={reschedOpen}
+          className="w-full"
+          onClick={() => setReschedOpen((v) => !v)}
+        />
+        <IconButton
+          icon={AlertTriangle}
+          label="Copiar aviso falta de docente"
+          tone="amber"
+          className="w-full"
+          onClick={handleCopyMissingTeacher}
+        />
+        <IconButton
+          icon={FolderCheck}
+          label="Carpeta / Acta y Exportar"
+          tone="slate"
+          href={`/programas/${program.id}`}
+          internal
+          className="w-full"
+        />
+      </div>
+
+      {reschedOpen && (
+        <form
+          onSubmit={handleQuickReschedule}
+          className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-2 dark:border-indigo-800 dark:bg-indigo-950/40"
+        >
+          <input
+            type="date"
+            value={reschedDate}
+            onChange={(e) => setReschedDate(e.target.value)}
+            required
+            className="h-9 rounded-xl border border-slate-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+          />
+          <input
+            value={reschedReason}
+            onChange={(e) => setReschedReason(e.target.value)}
+            placeholder="Motivo de reprogramación"
+            required
+            className="h-9 flex-1 min-w-[140px] rounded-xl border border-slate-200 bg-white px-2.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+          />
+          <button
+            type="submit"
+            disabled={busyOp}
+            className="h-9 rounded-xl bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700 cursor-pointer"
+          >
+            Mover
+          </button>
+        </form>
+      )}
 
       {pasteOpen && (
         <QuickField
