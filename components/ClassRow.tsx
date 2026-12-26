@@ -29,6 +29,8 @@ import { suggestFlag } from "@/lib/progression";
 import { buildMeetingTitle, officialName, platformUrl, shortName, whatsappUrl } from "@/lib/text";
 import { projectSessionForDate, shortTimeRange, shortZoomName, vibrateShort } from "@/lib/ui-format";
 import { ActionIcons } from "./ActionIcons";
+import { RescheduleModal } from "./RescheduleModal";
+import { FolderModal } from "./FolderModal";
 import {
   AlertBadge,
   IconButton,
@@ -97,6 +99,7 @@ export function ClassRow({
   const [ytUrl, setYtUrl] = useState(session?.youtubeUrl ?? "");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [reschedOpen, setReschedOpen] = useState(false);
+  const [folderOpen, setFolderOpen] = useState(false);
   const [reschedDate, setReschedDate] = useState(date);
   const [reschedReason, setReschedReason] = useState("");
   const [busyAction, setBusyAction] = useState(false);
@@ -285,10 +288,10 @@ export function ClassRow({
           </div>
         </div>
 
-        {/* Solo los botones requeridos: Copiar título, Teléfono, No se dictó, Reprogramar, -1/+1, Sistema, Carpeta */}
+        {/* Solo los botones requeridos: Copiar título, Teléfono, No se dictó, Reprogramar, Sistema, Carpeta */}
         {showStrip && (
           <div
-            className="grid grid-cols-8 gap-1"
+            className="grid grid-cols-6 gap-1.5"
             onClick={(e) => e.stopPropagation()}
           >
             <IconButton
@@ -329,74 +332,52 @@ export function ClassRow({
               tone="indigo"
               active={reschedOpen}
               className="w-full"
-              label="Reprogramar sesión aislada"
-              onClick={() => setReschedOpen((v) => !v)}
-            />
-            <IconButton
-              icon={Minus}
-              size="sm"
-              className="w-full"
-              label="Retroceder sesión (-1)"
-              onClick={() => onAdvance?.(-1)}
-            />
-            <IconButton
-              icon={Plus}
-              size="sm"
-              tone="indigo"
-              className="w-full"
-              label="Avanzar sesión (+1)"
-              onClick={() => onAdvance?.(1)}
+              label="Reprogramar (fecha, hora y Zoom)"
+              onClick={() => setReschedOpen(true)}
             />
             <IconButton
               icon={ExternalLink}
               size="sm"
               tone={sysUrl ? "sky" : "slate"}
               className="w-full"
-              label={sysUrl ? "Ir al sistema (plataforma)" : "Abrir programa"}
-              href={sysUrl || `/programas/${program.id}`}
+              label={sysUrl ? `Ir al sistema (${sysUrl})` : "Sin enlace de plataforma"}
+              href={sysUrl || undefined}
               external={Boolean(sysUrl)}
-              internal={!sysUrl}
+              onClick={sysUrl ? undefined : () => onToast?.("Este programa no tiene enlace de plataforma asignado")}
             />
             <IconButton
               icon={FolderCheck}
               size="sm"
               tone="slate"
+              active={folderOpen}
               className="w-full"
-              label="Carpeta / Documento"
-              href={`/programas/${program.id}`}
-              internal
+              label="Carpeta / Acta (entrega, recepción, retiro)"
+              onClick={() => setFolderOpen(true)}
             />
           </div>
         )}
 
         {reschedOpen && (
-          <form
-            onSubmit={handleRescheduleSubmit}
-            onClick={(e) => e.stopPropagation()}
-            className="flex flex-wrap items-center gap-1.5 rounded-xl bg-white p-2 ring-1 ring-indigo-200 dark:bg-slate-900 dark:ring-indigo-800"
-          >
-            <input
-              type="date"
-              value={reschedDate}
-              onChange={(e) => setReschedDate(e.target.value)}
-              required
-              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-950"
-            />
-            <input
-              value={reschedReason}
-              onChange={(e) => setReschedReason(e.target.value)}
-              placeholder="Motivo de reprogramación"
-              required
-              className="flex-1 min-w-[120px] rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-950"
-            />
-            <button
-              type="submit"
-              disabled={busyAction}
-              className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-700 cursor-pointer"
-            >
-              Mover
-            </button>
-          </form>
+          <RescheduleModal
+            programId={program.id}
+            programLabel={shortName(program)}
+            originalDate={date}
+            defaultStart={(start ?? "19:00").slice(0, 5)}
+            defaultEnd={(end ?? "21:00").slice(0, 5)}
+            defaultZoomAccountId={session?.zoomAccountId ?? program.zoomAccountId}
+            sharedGroupKey={program.sharedGroupKey}
+            onClose={() => setReschedOpen(false)}
+            onSuccess={(msg) => onToast?.(msg)}
+          />
+        )}
+
+        {folderOpen && (
+          <FolderModal
+            programId={program.id}
+            programLabel={shortName(program)}
+            onClose={() => setFolderOpen(false)}
+            onSaved={(msg) => onToast?.(msg)}
+          />
         )}
 
         {ytInputOpen && (

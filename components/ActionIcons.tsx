@@ -9,9 +9,7 @@ import {
   Copy,
   ExternalLink,
   FolderCheck,
-  Minus,
   Phone,
-  Plus,
   Repeat,
   X,
   type LucideIcon,
@@ -20,6 +18,8 @@ import clsx from "clsx";
 import { buildMeetingTitle, platformUrl, shortName } from "@/lib/text";
 import { vibrateShort } from "@/lib/ui-format";
 import { IconButton, copyToClipboard, readFromClipboard } from "./IconButton";
+import { RescheduleModal } from "./RescheduleModal";
+import { FolderModal } from "./FolderModal";
 import type { PlatformServerDto, ProgramDto, SessionDto, ZoomAccountDto } from "@/lib/types";
 
 interface ActionIconsProps {
@@ -109,15 +109,13 @@ export function ActionIcons({
   date,
   projectedModule,
   projectedSession,
-  onAdvance,
   onSavePhone,
   onToast,
 }: ActionIconsProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [reschedOpen, setReschedOpen] = useState(false);
-  const [reschedDate, setReschedDate] = useState(date);
-  const [reschedReason, setReschedReason] = useState("");
+  const [folderOpen, setFolderOpen] = useState(false);
   const [busyOp, setBusyOp] = useState(false);
   const [phoneDraft, setPhoneDraft] = useState(program.contactPhone ?? "");
 
@@ -179,40 +177,6 @@ export function ActionIcons({
     }
   }
 
-  async function handleQuickReschedule(e: FormEvent) {
-    e.preventDefault();
-    if (!reschedDate || !reschedReason.trim() || busyOp) return;
-    setBusyOp(true);
-    try {
-      const res = await fetch("/api/sessions/reschedule", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          programId: program.id,
-          originalDate: date,
-          newDate: reschedDate,
-          newStartTime: (start || "19:00").slice(0, 5),
-          newEndTime: (end || "21:00").slice(0, 5),
-          newZoomAccountId: session?.zoomAccountId ?? program.zoomAccountId,
-          reason: reschedReason,
-        }),
-      });
-      if (res.status === 409) {
-        const err = await res.json();
-        onToast(err.error || "Conflicto Zoom en fecha destino");
-        return;
-      }
-      if (res.ok) {
-        vibrateShort();
-        setReschedOpen(false);
-        setReschedReason("");
-        onToast(`Reprogramada a ${reschedDate}`);
-      }
-    } finally {
-      setBusyOp(false);
-    }
-  }
-
   async function handleCopyMissingTeacher() {
     const nextMod = (mod ?? 0) + 1;
     const msg = `ALERTA DOCENTE: ${shortName(program)} (${program.modality ?? "VIRTUAL"}) - MOD ${nextMod} requiere docente (grado, nombre y teléfono).`;
@@ -221,7 +185,7 @@ export function ActionIcons({
 
   return (
     <div className="relative flex flex-col gap-2" onClick={(e) => e.stopPropagation()}>
-      <div className="grid max-w-md grid-cols-8 gap-1.5">
+      <div className="grid max-w-md grid-cols-6 gap-1.5">
         <IconButton
           icon={copiedKey === "title" ? Check : Copy}
           label="Copiar título Zoom"
@@ -253,41 +217,28 @@ export function ActionIcons({
         />
         <IconButton
           icon={Repeat}
-          label="Reprogramar sesión aislada"
+          label="Reprogramar (fecha, hora y Zoom)"
           tone="indigo"
           active={reschedOpen}
           className="w-full"
-          onClick={() => setReschedOpen((v) => !v)}
-        />
-        <IconButton
-          icon={Minus}
-          label="Retroceder sesión (-1)"
-          className="w-full"
-          onClick={() => onAdvance(-1)}
-        />
-        <IconButton
-          icon={Plus}
-          label="Avanzar sesión (+1)"
-          tone="indigo"
-          className="w-full"
-          onClick={() => onAdvance(1)}
+          onClick={() => setReschedOpen(true)}
         />
         <IconButton
           icon={ExternalLink}
-          label={sysUrl ? "Ir al sistema (plataforma)" : "Sin enlace de sistema"}
+          label={sysUrl ? `Ir al sistema (${sysUrl})` : "Sin enlace de plataforma"}
           tone={sysUrl ? "sky" : "slate"}
-          href={sysUrl || `/programas/${program.id}`}
+          href={sysUrl || undefined}
           external={Boolean(sysUrl)}
-          internal={!sysUrl}
           className="w-full"
+          onClick={sysUrl ? undefined : () => onToast("Este programa no tiene enlace de plataforma asignado")}
         />
         <IconButton
           icon={FolderCheck}
-          label="Carpeta / Documento"
+          label="Carpeta / Acta (entrega, recepción, retiro)"
           tone="slate"
-          href={`/programas/${program.id}`}
-          internal
+          active={folderOpen}
           className="w-full"
+          onClick={() => setFolderOpen(true)}
         />
       </div>
 
@@ -324,32 +275,26 @@ export function ActionIcons({
       )}
 
       {reschedOpen && (
-        <form
-          onSubmit={handleQuickReschedule}
-          className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-2 dark:border-indigo-800 dark:bg-indigo-950/40"
-        >
-          <input
-            type="date"
-            value={reschedDate}
-            onChange={(e) => setReschedDate(e.target.value)}
-            required
-            className="h-9 rounded-xl border border-slate-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900"
-          />
-          <input
-            value={reschedReason}
-            onChange={(e) => setReschedReason(e.target.value)}
-            placeholder="Motivo de reprogramación"
-            required
-            className="h-9 flex-1 min-w-[140px] rounded-xl border border-slate-200 bg-white px-2.5 text-xs dark:border-slate-700 dark:bg-slate-900"
-          />
-          <button
-            type="submit"
-            disabled={busyOp}
-            className="h-9 rounded-xl bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700 cursor-pointer"
-          >
-            Mover
-          </button>
-        </form>
+        <RescheduleModal
+          programId={program.id}
+          programLabel={shortName(program)}
+          originalDate={date}
+          defaultStart={start}
+          defaultEnd={end}
+          defaultZoomAccountId={session?.zoomAccountId ?? program.zoomAccountId}
+          sharedGroupKey={program.sharedGroupKey}
+          onClose={() => setReschedOpen(false)}
+          onSuccess={(msg) => onToast(msg)}
+        />
+      )}
+
+      {folderOpen && (
+        <FolderModal
+          programId={program.id}
+          programLabel={shortName(program)}
+          onClose={() => setFolderOpen(false)}
+          onSaved={(msg) => onToast(msg)}
+        />
       )}
     </div>
   );
