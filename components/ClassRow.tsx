@@ -184,15 +184,11 @@ export function ClassRow({
     });
   const barColor = effectiveFlag ? FLAG_BAR[effectiveFlag] : "bg-slate-300 dark:bg-slate-700";
 
-  // Alertas: una sola lista, mismos colores e íconos en toda la app
+  // Alertas: solo choques y falta de docente
   const alerts: AlertKind[] = [];
   if (issueType === "OVERLAP") alerts.push("overlap");
   else if (issueType) alerts.push("tight");
   if (missingTeacher) alerts.push("noTeacher");
-  if (!readOnly && dayKind !== "past") {
-    if (!zoomLink) alerts.push("noLink");
-    else if (dayKind === "future" && !session?.linkSentTeacher) alerts.push("notSent");
-  }
   const severity = alertSeverity(alerts);
 
   async function pasteYoutube() {
@@ -238,7 +234,6 @@ export function ClassRow({
       <div
         className={clsx(
           "relative space-y-2.5 rounded-2xl px-3 py-2.5 text-xs transition-colors",
-          isPastTime && "opacity-55",
           session?.isCancelled && "opacity-60 ring-1 ring-rose-300 bg-rose-50/40 dark:bg-rose-950/20",
           !session?.isCancelled && isNextClass && "bg-indigo-50 ring-2 ring-indigo-400 dark:bg-indigo-950/60 dark:ring-indigo-600",
           !session?.isCancelled && !isNextClass && severity === "danger" && "bg-rose-50 ring-1 ring-rose-300 dark:bg-rose-950/30 dark:ring-rose-800",
@@ -267,7 +262,6 @@ export function ClassRow({
               <span className={clsx("truncate text-[15px] font-extrabold text-slate-900 dark:text-white", session?.isCancelled && "line-through")}>
                 {shortName(program)}
               </span>
-              {program.starred && <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />}
               {program.isCoordinator && (
                 <span className="shrink-0 rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
                   COR
@@ -420,7 +414,6 @@ export function ClassRow({
     <article
       className={clsx(
         "relative flex gap-3 rounded-2xl border p-3.5 transition-all",
-        isPastTime && "opacity-60",
         isNextClass
           ? "border-indigo-500 bg-indigo-50/60 shadow-sm dark:bg-indigo-950/30"
           : severity === "danger"
@@ -447,7 +440,6 @@ export function ClassRow({
               <span className={clsx("text-lg font-extrabold text-slate-900 dark:text-white", session?.isCancelled && "line-through")}>
                 {shortName(program)}
               </span>
-              {program.starred && <Star className="h-4 w-4 fill-amber-400 text-amber-400" aria-label="Destacado" />}
               {program.isCoordinator && (
                 <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
                   COR

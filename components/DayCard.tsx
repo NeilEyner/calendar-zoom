@@ -202,11 +202,8 @@ export function DayCard({
 
             <div className="flex items-center gap-1.5">
               <Stat icon={Calendar} value={items.length} label="Clases" tone="neutral" />
-              {!readOnly && (
-                <>
-                  <Stat icon={Video} value={pendingVideosCount} label="Videos pendientes" tone={videoTone} />
-                  <Stat icon={Link2} value={missingLinksCount} label="Sin enlace o sin enviar" tone={linkTone} />
-                </>
+              {!readOnly && dayKind === "today" && freeCount !== undefined && (
+                <Stat icon={Radio} value={freeCount} label="Cuentas libres ahora" tone="ok" />
               )}
             </div>
           </header>
@@ -301,7 +298,7 @@ export function DayCard({
       className={clsx(
         "flex flex-col rounded-3xl border p-3 lg:min-h-[340px]",
         dayKind === "today"
-          ? "border-indigo-400 bg-white shadow-sm dark:border-indigo-600 dark:bg-slate-900"
+          ? "border-2 border-indigo-500 bg-white shadow-md ring-2 ring-indigo-100 dark:border-indigo-500 dark:bg-slate-900 dark:ring-indigo-950/60"
           : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
       )}
     >
@@ -309,41 +306,20 @@ export function DayCard({
         <div className="flex items-center gap-2">
           <span
             className={clsx(
-              "text-sm font-extrabold tracking-tight",
+              "font-extrabold tracking-tight",
               dayKind === "today"
-                ? "text-indigo-600 dark:text-indigo-400"
-                : "text-slate-700 dark:text-slate-200"
+                ? "text-base text-indigo-600 dark:text-indigo-400"
+                : "text-sm text-slate-700 dark:text-slate-200"
             )}
           >
             {label} · {dayNum}
           </span>
-
-          {dayKind === "past" && !readOnly && previousPendingVideos.length > 0 && (
-            <button
-              type="button"
-              aria-label="Videos pendientes de días anteriores"
-              title="Videos pendientes de días anteriores"
-              onClick={(e) => {
-                e.stopPropagation();
-                setPrevModalOpen((v) => !v);
-              }}
-              className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700 dark:bg-rose-950 dark:text-rose-300 cursor-pointer"
-            >
-              <Video className="h-3 w-3" /> +{previousPendingVideos.length}
-            </button>
-          )}
         </div>
 
         <div className="flex items-center gap-1">
           <Stat icon={Calendar} value={items.length} label="Clases" tone="neutral" />
-          {!readOnly && (
-            <>
-              <Stat icon={Video} value={pendingVideosCount} label="Videos pendientes" tone={videoTone} />
-              <Stat icon={Link2} value={missingLinksCount} label="Sin enlace o sin enviar" tone={linkTone} />
-              {dayKind === "today" && freeCount !== undefined && (
-                <Stat icon={Radio} value={freeCount} label="Cuentas libres ahora" tone="ok" />
-              )}
-            </>
+          {!readOnly && dayKind === "today" && freeCount !== undefined && (
+            <Stat icon={Radio} value={freeCount} label="Cuentas libres ahora" tone="ok" />
           )}
           <IconButton icon={Maximize2} size="sm" label="Ver el día completo" onClick={onExpand} />
         </div>
