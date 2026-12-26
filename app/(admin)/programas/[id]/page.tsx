@@ -138,6 +138,7 @@ export default function ProgramDetailPage({ params }: { params: Promise<{ id: st
           totalSessions: form.totalSessions,
           teacherName: form.teacherName,
           pendingTeacherUpdate: form.pendingTeacherUpdate,
+          whatsappGroupName: form.whatsappGroupName,
           zoomAccountId: form.zoomAccountId || null,
           daysOfWeek: form.daysOfWeek,
           startTime: form.startTime?.slice(0, 5) || null,
@@ -281,6 +282,16 @@ export default function ProgramDetailPage({ params }: { params: Promise<{ id: st
           <input
             value={form.fullName ?? ""}
             onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          />
+        </div>
+
+        <div className="sm:col-span-2 lg:col-span-3">
+          <label className="mb-1 block text-xs font-medium">Nombre del grupo WhatsApp</label>
+          <input
+            value={form.whatsappGroupName ?? ""}
+            onChange={(e) => setForm({ ...form, whatsappGroupName: e.target.value })}
+            placeholder="Ej. DIPLOMADO EN ..., VERSIÓN XI - VIRTUAL"
             className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
           />
         </div>

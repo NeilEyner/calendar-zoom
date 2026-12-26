@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import { suggestFlag } from "@/lib/progression";
-import { buildMeetingTitle, officialName, platformUrl, shortName, whatsappUrl } from "@/lib/text";
+import { buildMeetingTitle, officialName, platformUrl, shortName, whatsappGroupDisplay } from "@/lib/text";
 import { projectSessionForDate, shortTimeRange, shortZoomName, vibrateShort } from "@/lib/ui-format";
 import { ActionIcons } from "./ActionIcons";
 import { RescheduleModal } from "./RescheduleModal";
@@ -71,6 +71,7 @@ interface ClassRowProps {
   onSaveLink?: (link: string) => void;
   onSavePhone?: (phone: string) => void;
   onToast?: (msg: string) => void;
+  onRefresh?: () => void;
 }
 
 export function ClassRow({
@@ -93,6 +94,7 @@ export function ClassRow({
   onSaveLink,
   onSavePhone,
   onToast,
+  onRefresh,
 }: ClassRowProps) {
   const [detailOpen, setDetailOpen] = useState(false);
   const [ytInputOpen, setYtInputOpen] = useState(false);
@@ -120,6 +122,7 @@ export function ClassRow({
       });
       if (res.ok) {
         onToast?.(session?.isCancelled ? "Sesión reactivada" : "Marcada como No se dictó");
+        onRefresh?.();
       }
     } finally {
       setBusyAction(false);
@@ -153,6 +156,7 @@ export function ClassRow({
         setReschedOpen(false);
         setReschedReason("");
         onToast?.(`Reprogramada a ${reschedDate}`);
+        onRefresh?.();
       }
     } finally {
       setBusyAction(false);
@@ -228,6 +232,9 @@ export function ClassRow({
 
   const sysUrl = platform ? platformUrl(platform.domain, program.platformPath) : "";
 
+  const waGroupLabel = whatsappGroupDisplay(program);
+  const shortLabel = shortName(program);
+
   if (compact) {
     const showStrip = !readOnly && Boolean(onToast);
     return (
@@ -258,10 +265,15 @@ export function ClassRow({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
               <span className={clsx("truncate text-[15px] font-extrabold text-slate-900 dark:text-white", session?.isCancelled && "line-through")}>
-                {shortName(program)}
+                {waGroupLabel}
               </span>
+              {waGroupLabel !== shortLabel && shortLabel && (
+                <span className="shrink-0 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  {shortLabel}
+                </span>
+              )}
               {program.isCoordinator && (
                 <span className="shrink-0 rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
                   COR
@@ -361,7 +373,10 @@ export function ClassRow({
             defaultZoomAccountId={session?.zoomAccountId ?? program.zoomAccountId}
             sharedGroupKey={program.sharedGroupKey}
             onClose={() => setReschedOpen(false)}
-            onSuccess={(msg) => onToast?.(msg)}
+            onSuccess={(msg) => {
+              onToast?.(msg);
+              onRefresh?.();
+            }}
           />
         )}
 
@@ -438,8 +453,13 @@ export function ClassRow({
                 </span>
               )}
               <span className={clsx("text-lg font-extrabold text-slate-900 dark:text-white", session?.isCancelled && "line-through")}>
-                {shortName(program)}
+                {waGroupLabel}
               </span>
+              {waGroupLabel !== shortLabel && shortLabel && (
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  {shortLabel}
+                </span>
+              )}
               {program.isCoordinator && (
                 <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
                   COR
@@ -453,9 +473,39 @@ export function ClassRow({
             </div>
 
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-              <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                MOD {mod ?? "—"} · SES {ses ?? "—"}/{program.totalSessions}
-              </span>
+              <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-0.5 font-mono font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                <span>
+                  MOD {mod ?? "—"} · SES {ses ?? "—"}/{program.totalSessions}
+                </span>
+                {!readOnly && onAdvance && (
+                  <span className="ml-1 inline-flex items-center gap-0.5 border-l border-slate-300 pl-1 dark:border-slate-600">
+                    <button
+                      type="button"
+                      aria-label="Retroceder sesión"
+                      title="Retroceder sesión (-1)"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onAdvance(-1);
+                      }}
+                      className="flex h-5 w-5 items-center justify-center rounded hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                    >
+                      <Minus className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Aumentar sesión"
+                      title="Aumentar sesión (+1)"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onAdvance(1);
+                      }}
+                      className="flex h-5 w-5 items-center justify-center rounded text-indigo-600 hover:bg-indigo-100 dark:text-indigo-400 dark:hover:bg-indigo-950 cursor-pointer"
+                    >
+                      <Plus className="h-3 w-3" />
+                    </button>
+                  </span>
+                )}
+              </div>
               <span className="inline-flex items-center gap-1 truncate">
                 {missingTeacher ? (
                   <UserX className="h-3.5 w-3.5 shrink-0 text-rose-500" />
@@ -513,6 +563,7 @@ export function ClassRow({
             onSaveLink={onSaveLink}
             onSavePhone={onSavePhone}
             onToast={onToast}
+            onRefresh={onRefresh}
           />
         )}
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { AlertTriangle, ChevronLeft, ChevronRight, Crosshair } from "lucide-react";
 import clsx from "clsx";
@@ -41,7 +41,13 @@ export function WeekGrid() {
   const [weekMonday, setWeekMonday] = useState(mondayOf(initialNow.date));
   const [expandedDate, setExpandedDate] = useState<string | null>(null);
   const [editingProgram, setEditingProgram] = useState<ProgramDto | null | undefined>(undefined);
+  const [toast, setToast] = useState<string | null>(null);
   const touchStartX = useRef<number | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 1600);
+  }, []);
 
   const { data, isLoading, mutate } = useSWR<DaysPayload>(
     `/api/days?from=${weekMonday}&n=7`,
@@ -86,6 +92,130 @@ export function WeekGrid() {
     }
     return map;
   }, [data?.issues]);
+
+  const handleEnsureDate = useCallback(
+    async (date: string) => {
+      const res = await fetch("/api/sessions/ensure", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ from: date, to: date }),
+      });
+      if (res.ok) mutate();
+    },
+    [mutate]
+  );
+
+  const handleToggleSession = useCallback(
+    async (
+      program: ProgramDto,
+      session: SessionDto | undefined,
+      date: string,
+      field: "sessionDone" | "youtubeUploaded" | "linkSentTeacher" | "linkSentGroup"
+    ) => {
+      const nextVal = !(session?.[field] ?? false);
+      const res =
+        session && !session.id.startsWith("opt-")
+          ? await fetch(`/api/sessions/${session.id}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ [field]: nextVal }),
+            })
+          : await fetch("/api/sessions", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                programId: program.id,
+                zoomAccountId: program.zoomAccountId,
+                date,
+                startTime: program.startTime,
+                endTime: program.endTime,
+                moduleNumber: program.currentModule,
+                sessionNumber: program.currentSession,
+                teacherName: program.teacherName,
+                zoomLink: program.savedZoomLink,
+                [field]: nextVal,
+              }),
+            });
+      if (res.ok) mutate();
+      else showToast("Error al guardar");
+    },
+    [mutate, showToast]
+  );
+
+  const handleSaveYoutubeUrl = useCallback(
+    async (program: ProgramDto, session: SessionDto | undefined, date: string, url: string) => {
+      const res = session
+        ? await fetch(`/api/sessions/${session.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ youtubeUrl: url || null, youtubeUploaded: true }),
+          })
+        : await fetch("/api/sessions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              programId: program.id,
+              zoomAccountId: program.zoomAccountId,
+              date,
+              youtubeUrl: url || null,
+              youtubeUploaded: true,
+            }),
+          });
+      if (res.ok) {
+        showToast("URL guardada");
+        mutate();
+      } else {
+        showToast("Error al guardar");
+      }
+    },
+    [mutate, showToast]
+  );
+
+  const handleAdvance = useCallback(
+    async (programId: string, delta: 1 | -1) => {
+      const res = await fetch(`/api/programs/${programId}/advance`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ delta }),
+      });
+      if (res.ok) mutate();
+      else showToast("No se pudo actualizar la sesión");
+    },
+    [mutate, showToast]
+  );
+
+  const handleSaveLink = useCallback(
+    async (program: ProgramDto, session: SessionDto | undefined, _date: string, link: string) => {
+      await fetch(`/api/programs/${program.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ savedZoomLink: link || null }),
+      });
+      if (session) {
+        await fetch(`/api/sessions/${session.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ zoomLink: link || null }),
+        });
+      }
+      showToast("Enlace guardado");
+      mutate();
+    },
+    [mutate, showToast]
+  );
+
+  const handleSavePhone = useCallback(
+    async (program: ProgramDto, phone: string) => {
+      await fetch(`/api/programs/${program.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contactPhone: phone || null }),
+      });
+      showToast("Número guardado");
+      mutate();
+    },
+    [mutate, showToast]
+  );
 
   return (
     <div
@@ -286,7 +416,15 @@ export function WeekGrid() {
           expanded
           onExpand={() => {}}
           onCollapse={() => setExpandedDate(null)}
+          onEnsureDate={handleEnsureDate}
+          onToggleSession={handleToggleSession}
+          onSaveYoutubeUrl={handleSaveYoutubeUrl}
+          onAdvance={handleAdvance}
           onEditProgram={(p) => setEditingProgram(p)}
+          onSaveLink={handleSaveLink}
+          onSavePhone={handleSavePhone}
+          onToast={showToast}
+          onRefresh={() => mutate()}
         />
       )}
 
@@ -300,6 +438,16 @@ export function WeekGrid() {
           onClose={() => setEditingProgram(undefined)}
           onSaved={() => mutate()}
         />
+      )}
+
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2.5 text-xs font-bold text-white shadow-lg dark:bg-white dark:text-slate-900"
+        >
+          {toast}
+        </div>
       )}
     </div>
   );

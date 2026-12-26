@@ -468,6 +468,7 @@ export function DayStack() {
               onSaveLink={handleSaveLink}
               onSavePhone={handleSavePhone}
               onToast={showToast}
+              onRefresh={() => mutate()}
             />
             </div>
           ))}

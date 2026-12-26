@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq, gte } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { programs } from "@/db/schema";
+import { programs, sessions } from "@/db/schema";
 import { handleApiError, requireSession, scoped } from "@/lib/workspace";
-import { parseVersion } from "@/lib/text";
+import { buildMeetingTitle, parseVersion } from "@/lib/text";
+import { laPazNow } from "@/lib/scheduling";
 import { recordAudit } from "@/lib/audit";
 
 const patchProgramSchema = z.object({
@@ -128,6 +129,39 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     if (!updated) {
       return NextResponse.json({ error: "Programa no encontrado" }, { status: 404 });
     }
+
+    // Si cambió módulo, sesión, docente o datos del título, sincronizar sesiones pendientes desde hoy
+    if (
+      d.currentModule !== undefined ||
+      d.currentSession !== undefined ||
+      d.teacherName !== undefined ||
+      d.code !== undefined ||
+      d.versionRaw !== undefined ||
+      d.modality !== undefined
+    ) {
+      const today = laPazNow().date;
+      await db
+        .update(sessions)
+        .set({
+          moduleNumber: updated.currentModule,
+          sessionNumber: updated.currentSession,
+          teacherName: updated.teacherName,
+          meetingTitle: buildMeetingTitle(updated),
+          updatedAt: new Date(),
+        })
+        .where(
+          scoped(
+            sessions,
+            session.workspaceId,
+            and(
+              eq(sessions.programId, id),
+              gte(sessions.date, today),
+              eq(sessions.sessionDone, false)
+            )
+          )
+        );
+    }
+
     await recordAudit({
       workspaceId: session.workspaceId,
       tableName: "programs",

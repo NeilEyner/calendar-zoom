@@ -70,7 +70,32 @@ export async function POST(req: Request) {
       }
     }
 
-    // Anular reprogramación previa activa si existía para la misma fecha original
+    // Buscar si la fecha origen ya venía de una reprogramación activa previa (re-reprogramación)
+    const [prevIncoming] = await db
+      .select()
+      .from(sessionReschedules)
+      .where(
+        scoped(
+          sessionReschedules,
+          session.workspaceId,
+          and(
+            eq(sessionReschedules.programId, d.programId),
+            eq(sessionReschedules.newDate, d.originalDate),
+            eq(sessionReschedules.status, "ACTIVA")
+          )
+        )
+      )
+      .limit(1);
+
+    const effectiveOriginalDate = prevIncoming ? prevIncoming.originalDate : d.originalDate;
+
+    // Anular reprogramación previa activa para la misma fecha origen o entrante
+    if (prevIncoming) {
+      await db
+        .update(sessionReschedules)
+        .set({ status: "ANULADA" })
+        .where(scoped(sessionReschedules, session.workspaceId, eq(sessionReschedules.id, prevIncoming.id)));
+    }
     await db
       .update(sessionReschedules)
       .set({ status: "ANULADA" })
@@ -80,7 +105,7 @@ export async function POST(req: Request) {
           session.workspaceId,
           and(
             eq(sessionReschedules.programId, d.programId),
-            eq(sessionReschedules.originalDate, d.originalDate),
+            eq(sessionReschedules.originalDate, effectiveOriginalDate),
             eq(sessionReschedules.status, "ACTIVA")
           )
         )
@@ -99,7 +124,7 @@ export async function POST(req: Request) {
         moduleNumber: prog.currentModule,
         sessionNumber: prog.currentSession,
         teacherName: prog.teacherName,
-        rescheduledFromDate: d.originalDate,
+        rescheduledFromDate: effectiveOriginalDate,
         rescheduledReason: d.reason.trim(),
       })
       .onConflictDoUpdate({
@@ -108,7 +133,7 @@ export async function POST(req: Request) {
           zoomAccountId: targetAccId,
           startTime: d.newStartTime,
           endTime: d.newEndTime,
-          rescheduledFromDate: d.originalDate,
+          rescheduledFromDate: effectiveOriginalDate,
           rescheduledReason: d.reason.trim(),
           isCancelled: false,
           updatedAt: new Date(),
@@ -122,7 +147,7 @@ export async function POST(req: Request) {
         workspaceId: session.workspaceId,
         programId: d.programId,
         sessionId: newSess.id,
-        originalDate: d.originalDate,
+        originalDate: effectiveOriginalDate,
         newDate: d.newDate,
         newStartTime: d.newStartTime,
         newEndTime: d.newEndTime,

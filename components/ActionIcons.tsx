@@ -38,6 +38,7 @@ interface ActionIconsProps {
   onSaveLink: (link: string) => void;
   onSavePhone: (phone: string) => void;
   onToast: (msg: string) => void;
+  onRefresh?: () => void;
 }
 
 function QuickField({
@@ -111,6 +112,7 @@ export function ActionIcons({
   projectedSession,
   onSavePhone,
   onToast,
+  onRefresh,
 }: ActionIconsProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [phoneOpen, setPhoneOpen] = useState(false);
@@ -171,6 +173,7 @@ export function ActionIcons({
       if (res.ok) {
         vibrateShort();
         onToast(session?.isCancelled ? "Sesión reactivada" : "Marcada como No se dictó");
+        onRefresh?.();
       }
     } finally {
       setBusyOp(false);
@@ -284,7 +287,10 @@ export function ActionIcons({
           defaultZoomAccountId={session?.zoomAccountId ?? program.zoomAccountId}
           sharedGroupKey={program.sharedGroupKey}
           onClose={() => setReschedOpen(false)}
-          onSuccess={(msg) => onToast(msg)}
+          onSuccess={(msg) => {
+            onToast(msg);
+            onRefresh?.();
+          }}
         />
       )}
 

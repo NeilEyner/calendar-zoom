@@ -68,6 +68,7 @@ export function EditSheet({
 }: EditSheetProps) {
   const [code, setCode] = useState(program?.code ?? "");
   const [versionRaw, setVersionRaw] = useState(program?.versionRaw ?? "");
+  const [whatsappGroupName, setWhatsappGroupName] = useState(program?.whatsappGroupName ?? "");
   const [teacherName, setTeacherName] = useState(program?.teacherName ?? "");
   const [contactPhone, setContactPhone] = useState(program?.contactPhone ?? "");
   const [zoomAccountId, setZoomAccountId] = useState<string | null>(program?.zoomAccountId ?? null);
@@ -76,11 +77,13 @@ export function EditSheet({
   const [endTime, setEndTime] = useState(program?.endTime?.slice(0, 5) ?? "21:00");
   const [currentModule, setCurrentModule] = useState<number>(program?.currentModule ?? 1);
   const [currentSession, setCurrentSession] = useState<number>(program?.currentSession ?? 1);
+  const [totalSessions, setTotalSessions] = useState<number>(program?.totalSessions ?? 4);
   const [flagColor, setFlagColor] = useState<ProgramDto["flagColor"]>(program?.flagColor ?? null);
   const [status, setStatus] = useState<ProgramDto["status"]>(program?.status ?? "ACTIVO");
   const [savedZoomLink, setSavedZoomLink] = useState(program?.savedZoomLink ?? "");
   const [generalNotes, setGeneralNotes] = useState(program?.generalNotes ?? "");
   const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const rangeFrom = useMemo(() => mondayOf(laPazNow().date), []);
   const rangeTo = useMemo(() => addDays(rangeFrom, 13), [rangeFrom]);
@@ -164,10 +167,12 @@ export function EditSheet({
   async function handleSave() {
     if (!code.trim()) return;
     setSaving(true);
+    setErrorMsg(null);
     try {
       const payload = {
         code: code.trim().toUpperCase(),
         versionRaw: versionRaw.trim() || null,
+        whatsappGroupName: whatsappGroupName.trim() || null,
         teacherName: teacherName.trim() || null,
         contactPhone: contactPhone.trim() || null,
         zoomAccountId,
@@ -176,6 +181,7 @@ export function EditSheet({
         endTime: endTime || null,
         currentModule,
         currentSession,
+        totalSessions,
         flagColor,
         status,
         savedZoomLink: savedZoomLink.trim() || null,
@@ -198,6 +204,9 @@ export function EditSheet({
       if (res.ok) {
         onSaved();
         onClose();
+      } else {
+        const err = await res.json().catch(() => null);
+        setErrorMsg(err?.error || "No se pudo guardar");
       }
     } finally {
       setSaving(false);
@@ -265,6 +274,14 @@ export function EditSheet({
             className="h-12 rounded-2xl border border-slate-200 bg-slate-50 px-3 text-sm font-bold uppercase dark:border-slate-700 dark:bg-slate-950"
           />
         </div>
+
+        {/* Nombre del grupo WhatsApp */}
+        <input
+          value={whatsappGroupName}
+          onChange={(e) => setWhatsappGroupName(e.target.value)}
+          placeholder="Nombre del grupo WhatsApp"
+          className="h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
+        />
 
         {/* Días */}
         <div className="flex justify-between gap-1">
@@ -417,6 +434,27 @@ export function EditSheet({
             </button>
           </div>
 
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-bold text-slate-400">T</span>
+            <button
+              type="button"
+              aria-label="Restar total sesiones"
+              onClick={() => setTotalSessions((t) => Math.max(1, t - 1))}
+              className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 cursor-pointer"
+            >
+              <Minus className="h-4 w-4" />
+            </button>
+            <span className="w-7 text-center font-mono text-base font-bold">{totalSessions}</span>
+            <button
+              type="button"
+              aria-label="Sumar total sesiones"
+              onClick={() => setTotalSessions((t) => Math.min(50, t + 1))}
+              className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+          </div>
+
           <div className="flex items-center gap-2">
             {FLAG_DOTS.map((f) => (
               <button
@@ -488,6 +526,11 @@ export function EditSheet({
             placeholder="Notas"
             className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3 text-sm dark:border-slate-700 dark:bg-slate-950"
           />
+          {errorMsg && (
+            <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+              {errorMsg}
+            </p>
+          )}
         </div>
       </div>
     </div>

@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq, gte } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { programs } from "@/db/schema";
+import { programs, sessions } from "@/db/schema";
 import { handleApiError, requireSession, scoped } from "@/lib/workspace";
 import { advance } from "@/lib/progression";
+import { laPazNow } from "@/lib/scheduling";
+import { buildMeetingTitle } from "@/lib/text";
 
 const advanceSchema = z.object({
   delta: z.union([z.literal(1), z.literal(-1)]).default(1),
@@ -51,6 +53,29 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
       })
       .where(scoped(programs, session.workspaceId, eq(programs.id, id)))
       .returning();
+
+    // Sincronizar sesiones no realizadas desde hoy para que las tarjetas muestren el nuevo módulo/sesión
+    const today = laPazNow().date;
+    await db
+      .update(sessions)
+      .set({
+        moduleNumber: updated.currentModule,
+        sessionNumber: updated.currentSession,
+        teacherName: updated.teacherName,
+        meetingTitle: buildMeetingTitle(updated),
+        updatedAt: new Date(),
+      })
+      .where(
+        scoped(
+          sessions,
+          session.workspaceId,
+          and(
+            eq(sessions.programId, id),
+            gte(sessions.date, today),
+            eq(sessions.sessionDone, false)
+          )
+        )
+      );
 
     return NextResponse.json({
       program: updated,

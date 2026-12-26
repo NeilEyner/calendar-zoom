@@ -22,6 +22,7 @@ import {
   formatTimeRange,
   googleCalendarUrl,
   shortName,
+  whatsappGroupDisplay,
   whatsappUrl,
 } from "@/lib/text";
 import { CopyButton } from "./CopyButton";
@@ -105,8 +106,13 @@ export function SessionCard({
                 href={`/programas/${program.id}`}
                 className="text-base font-bold text-slate-900 hover:underline dark:text-white"
               >
-                {shortName(program)}
+                {whatsappGroupDisplay(program)}
               </Link>
+              {whatsappGroupDisplay(program) !== shortName(program) && shortName(program) && (
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  {shortName(program)}
+                </span>
+              )}
               {program.modality && (
                 <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                   {program.modality}

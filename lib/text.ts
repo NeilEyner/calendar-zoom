@@ -22,11 +22,19 @@ export interface TextProgram {
   code?: string | null; fullName?: string | null; versionRaw?: string | null; modality?: string | null;
   currentModule?: number | null; currentSession?: number | null; totalSessions?: number; teacherName?: string | null;
   isCoordinator?: boolean; contactPhone?: string | null; savedZoomLink?: string | null;
+  whatsappGroupName?: string | null;
 }
 const clean = (s?: string | null) => (s ?? "").replace(/\[COR\]/gi, "").replace(/\b\d{8}\b/g, "").replace(/\s+/g, " ").trim();
 
 /** DEDEM XI  (programa abreviado) */
 export const shortName = (p: TextProgram) => [clean(p.code), clean(p.versionRaw)].filter(Boolean).join(" ");
+/** Nombre visible para ubicar el grupo en WhatsApp (prioriza whatsappGroupName, luego nombre oficial, luego sigla+versión) */
+export function whatsappGroupDisplay(p: TextProgram) {
+  const wa = (p.whatsappGroupName ?? "").trim();
+  if (wa && wa.toUpperCase() !== "SIN_GRUPO_WA") return wa;
+  if (clean(p.fullName)) return officialName(p);
+  return shortName(p);
+}
 /** Formato exacto: [CODIGO] [VERSION] [MODALIDAD] - MOD X - SESION Y - [DOCENTE] (omite lo vacío) */
 export function buildMeetingTitle(p: TextProgram) {
   const head = [clean(p.code), clean(p.versionRaw), clean(p.modality)].filter(Boolean).join(" ");

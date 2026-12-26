@@ -44,6 +44,7 @@ interface DayCardProps {
   onSaveLink?: (program: ProgramDto, session: SessionDto | undefined, date: string, link: string) => void;
   onSavePhone?: (program: ProgramDto, phone: string) => void;
   onToast?: (msg: string) => void;
+  onRefresh?: () => void;
 }
 
 
@@ -103,6 +104,7 @@ export function DayCard({
   onSaveLink,
   onSavePhone,
   onToast,
+  onRefresh,
 }: DayCardProps) {
   const [gapsOpen, setGapsOpen] = useState(false);
   const [prevModalOpen, setPrevModalOpen] = useState(false);
@@ -282,6 +284,7 @@ export function DayCard({
                       onSaveLink={(link) => onSaveLink?.(it.program, it.session, date, link)}
                       onSavePhone={(phone) => onSavePhone?.(it.program, phone)}
                       onToast={onToast}
+                      onRefresh={onRefresh}
                     />
                   </div>
                 );
@@ -389,8 +392,10 @@ export function DayCard({
                   onSaveYoutubeUrl={(url) =>
                     onSaveYoutubeUrl?.(it.program, it.session, date, url)
                   }
+                  onEdit={onEditProgram ? () => onEditProgram(it.program) : undefined}
                   onSaveLink={(link) => onSaveLink?.(it.program, it.session, date, link)}
                   onToast={onToast}
+                  onRefresh={onRefresh}
                 />
               </div>
             );
