@@ -55,11 +55,22 @@ describe("Lógica de agenda, progresión y textos", () => {
         code: "DES",
         versionRaw: "CXLIX",
         modality: "VIRTUAL",
+        whatsappGroupName: "Diplomado DES - Versión 149 (virtual)",
         currentModule: 1,
         currentSession: 3,
         teacherName: "M.Sc. MACHACA ZARATE SHIRLEY CANDY",
       })
     ).toBe("Diplomado DES - Versión 149 (virtual) - MOD 1 - SESION 3 - M.Sc. MACHACA ZARATE SHIRLEY CANDY");
+    expect(
+      buildMeetingTitle({
+        code: "MIC",
+        versionRaw: "XXXV",
+        modality: "VIRTUAL",
+        currentModule: 10,
+        currentSession: 5,
+        teacherName: "M.SC. DAYSI FATIMA MACHICADO APAZA - 71234567",
+      })
+    ).toBe("MIC XXXV VIRTUAL - MOD 10 - SESION 5 - M.SC. DAYSI FATIMA MACHICADO APAZA");
     expect(whatsappUrl("60599076", "Hola")).toBe("https://wa.me/59160599076?text=Hola");
     expect(renderTemplate("{saludo} {docente}", { saludo: "Hola", docente: "" }).missing).toEqual(["docente"]);
   });

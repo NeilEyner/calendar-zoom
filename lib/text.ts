@@ -41,16 +41,15 @@ export function whatsappGroupDisplay(p: TextProgram) {
   if (clean(p.fullName)) return officialName(p);
   return shortName(p);
 }
-/** Formato exacto: Diplomado [CODIGO] - Versión [N] ([modalidad]) - MOD X - SESION Y - [DOCENTE] (omite lo vacío) */
+/** Formato: [NOMBRE DEL GRUPO WHATSAPP] - MOD X - SESION Y - [DOCENTE] (respaldo: [CODIGO] [VERSION] [MODALIDAD]) */
 export function buildMeetingTitle(p: TextProgram) {
-  const code = clean(p.code);
-  const v = parseVersion(p.versionRaw);
-  const versionStr = v.number ? `Versión ${v.number}` : v.raw ? `Versión ${v.raw}` : "";
-  const modStr = clean(p.modality) ? `(${clean(p.modality).toLowerCase()})` : "";
-  const versionAndMod = [versionStr, modStr].filter(Boolean).join(" ");
+  const wa = clean(p.whatsappGroupName);
+  const head =
+    wa && wa.toUpperCase() !== "SIN_GRUPO_WA"
+      ? wa
+      : [clean(p.code), clean(p.versionRaw), clean(p.modality)].filter(Boolean).join(" ");
   return [
-    code ? `Diplomado ${code}` : "",
-    versionAndMod,
+    head,
     p.currentModule ? `MOD ${p.currentModule}` : "",
     p.currentSession ? `SESION ${p.currentSession}` : "",
     clean(p.teacherName),
