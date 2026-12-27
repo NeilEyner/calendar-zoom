@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BarChart3,
+  Bell,
   BookOpen,
   CalendarDays,
   FileText,
@@ -28,6 +29,7 @@ const PRIMARY_ITEMS: Record<string, { href: string; label: string; icon: typeof 
 };
 
 const MORE_ITEMS = [
+  { href: "/alertas", label: "Alertas", icon: Bell },
   { href: "/programas", label: "Programas", icon: GraduationCap },
   { href: "/monografias", label: "Monografías", icon: BookOpen },
   { href: "/cuentas", label: "Cuentas", icon: Monitor },

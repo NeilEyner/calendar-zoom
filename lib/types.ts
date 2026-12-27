@@ -17,6 +17,30 @@ export interface PlatformServerDto {
   active: boolean;
 }
 
+export interface ProgramLifecycle {
+  assignedBy?: string | null;
+  assignedAt?: string | null;
+  nombramientoDone?: boolean;
+  moodleListCount?: number | null;
+  midwayAdditions?: number | null;
+  moodleCreated?: boolean;
+  waGroupReady?: boolean;
+  accessSent?: boolean;
+  filesReceived?: boolean;
+  filesReceivedFrom?: string | null;
+  filesReceivedAt?: string | null;
+  hasIntermediate?: boolean;
+  intermediateUntilModule?: number | null;
+  closingFolderDone?: boolean;
+  closingFolderTo?: string | null;
+  closingFolderBy?: string | null;
+  closingFolderAt?: string | null;
+  filesDelivered?: boolean;
+  filesDeliveredTo?: string | null;
+  filesDeliveredHow?: string | null;
+  filesDeliveredAt?: string | null;
+}
+
 export interface ProgramDto {
   id: string;
   code: string | null;
@@ -54,6 +78,7 @@ export interface ProgramDto {
   sharedGroupKey: string | null;
   sharedGroupNotes: string | null;
   generalNotes: string | null;
+  lifecycle?: ProgramLifecycle | null;
   archivedAt: string | null;
 }
 
@@ -124,6 +149,12 @@ export interface MonographDto {
   id: string;
   programId: string;
   monoStatus: "EN_CURSO" | "POR_TERMINAR" | "URGENTE" | "ENTREGA_REGISTRADA" | "CARPETA_CIERRE_LISTA";
+  registryNumber?: number | null;
+  responsible?: string | null;
+  participantCount?: number | null;
+  folderColorOrType?: string | null;
+  isIntermediate?: boolean;
+  intermediateLabel?: string | null;
   dueDate: string | null;
   deliveredAt: string | null;
   notes: string | null;

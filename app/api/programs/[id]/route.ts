@@ -43,6 +43,7 @@ const patchProgramSchema = z.object({
   sharedGroupKey: z.string().max(120).nullable().optional(),
   sharedGroupNotes: z.string().max(500).nullable().optional(),
   generalNotes: z.string().max(2000).nullable().optional(),
+  lifecycle: z.record(z.string(), z.unknown()).optional(),
   archivedAt: z.string().datetime().nullable().optional(),
 });
 
@@ -118,6 +119,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     if (d.sharedGroupKey !== undefined) updates.sharedGroupKey = d.sharedGroupKey?.trim() || null;
     if (d.sharedGroupNotes !== undefined) updates.sharedGroupNotes = d.sharedGroupNotes?.trim() || null;
     if (d.generalNotes !== undefined) updates.generalNotes = d.generalNotes?.trim() || null;
+    if (d.lifecycle !== undefined) updates.lifecycle = d.lifecycle;
     if (d.archivedAt !== undefined) updates.archivedAt = d.archivedAt ? new Date(d.archivedAt) : null;
 
     const [updated] = await db

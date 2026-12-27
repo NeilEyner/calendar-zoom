@@ -23,7 +23,13 @@ export async function GET(req: Request) {
 
 const upsertSchema = z.object({
   programId: z.string().uuid(),
-  monoStatus: z.enum(["EN_CURSO", "POR_TERMINAR", "URGENTE", "ENTREGA_REGISTRADA", "CARPETA_CIERRE_LISTA"]),
+  monoStatus: z.enum(["EN_CURSO", "POR_TERMINAR", "URGENTE", "ENTREGA_REGISTRADA", "CARPETA_CIERRE_LISTA"]).optional(),
+  registryNumber: z.number().int().min(0).nullable().optional(),
+  responsible: z.string().max(120).nullable().optional(),
+  participantCount: z.number().int().min(0).nullable().optional(),
+  folderColorOrType: z.string().max(160).nullable().optional(),
+  isIntermediate: z.boolean().optional(),
+  intermediateLabel: z.string().max(160).nullable().optional(),
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   deliveredAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   notes: z.string().max(1000).nullable().optional(),
@@ -39,25 +45,39 @@ export async function PUT(req: Request) {
     }
 
     const d = parsed.data;
+    const patchSet: Partial<typeof monographs.$inferInsert> = {
+      updatedAt: new Date(),
+    };
+    if (d.monoStatus !== undefined) patchSet.monoStatus = d.monoStatus;
+    if (d.registryNumber !== undefined) patchSet.registryNumber = d.registryNumber;
+    if (d.responsible !== undefined) patchSet.responsible = d.responsible?.trim() || null;
+    if (d.participantCount !== undefined) patchSet.participantCount = d.participantCount;
+    if (d.folderColorOrType !== undefined) patchSet.folderColorOrType = d.folderColorOrType?.trim() || null;
+    if (d.isIntermediate !== undefined) patchSet.isIntermediate = d.isIntermediate;
+    if (d.intermediateLabel !== undefined) patchSet.intermediateLabel = d.intermediateLabel?.trim() || null;
+    if (d.dueDate !== undefined) patchSet.dueDate = d.dueDate ?? null;
+    if (d.deliveredAt !== undefined) patchSet.deliveredAt = d.deliveredAt ?? null;
+    if (d.notes !== undefined) patchSet.notes = d.notes?.trim() || null;
+
     const [upserted] = await db
       .insert(monographs)
       .values({
         workspaceId: session.workspaceId,
         programId: d.programId,
-        monoStatus: d.monoStatus,
+        monoStatus: d.monoStatus ?? "EN_CURSO",
+        registryNumber: d.registryNumber ?? null,
+        responsible: d.responsible?.trim() || null,
+        participantCount: d.participantCount ?? null,
+        folderColorOrType: d.folderColorOrType?.trim() || null,
+        isIntermediate: d.isIntermediate ?? false,
+        intermediateLabel: d.intermediateLabel?.trim() || null,
         dueDate: d.dueDate ?? null,
         deliveredAt: d.deliveredAt ?? null,
         notes: d.notes?.trim() || null,
       })
       .onConflictDoUpdate({
         target: [monographs.programId],
-        set: {
-          monoStatus: d.monoStatus,
-          dueDate: d.dueDate ?? null,
-          deliveredAt: d.deliveredAt ?? null,
-          notes: d.notes?.trim() || null,
-          updatedAt: new Date(),
-        },
+        set: patchSet,
       })
       .returning();
 

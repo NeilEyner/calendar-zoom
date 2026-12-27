@@ -111,6 +111,7 @@ export const programs = pgTable("programs", {
   sharedGroupKey: text("shared_group_key"),      // A y B comparten la MISMA reunión → no es choque
   sharedGroupNotes: text("shared_group_notes"),
   generalNotes: text("general_notes"),
+  lifecycle: jsonb("lifecycle").$type<Record<string, unknown>>().default({}),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   ...stamps,
 }, (t) => [index("prog_ws_status").on(t.workspaceId, t.status), index("prog_ws_zoom").on(t.workspaceId, t.zoomAccountId)]);
@@ -225,6 +226,12 @@ export const monographs = pgTable("monographs", {
   workspaceId: ws(),
   programId: uuid("program_id").notNull().references(() => programs.id, { onDelete: "cascade" }),
   monoStatus: monographStatus("mono_status").notNull().default("EN_CURSO"),
+  registryNumber: integer("registry_number"),
+  responsible: text("responsible"),
+  participantCount: integer("participant_count"),
+  folderColorOrType: text("folder_color_or_type"),
+  isIntermediate: boolean("is_intermediate").notNull().default(false),
+  intermediateLabel: text("intermediate_label"),
   dueDate: date("due_date", { mode: "string" }),
   deliveredAt: date("delivered_at", { mode: "string" }),
   notes: text("notes"),

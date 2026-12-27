@@ -156,6 +156,7 @@ export default function ProgramDetailPage({ params }: { params: Promise<{ id: st
           savedZoomLink: form.savedZoomLink,
           sharedGroupKey: form.sharedGroupKey,
           generalNotes: form.generalNotes,
+          lifecycle: form.lifecycle,
         }),
       });
       if (res.ok) {
@@ -536,6 +537,295 @@ export default function ProgramDetailPage({ params }: { params: Promise<{ id: st
           </button>
         </div>
       </div>
+
+      {/* Ciclo completo del programa (asignación → Moodle/WA → files → intermedio/cierre) */}
+      <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold">Ciclo del programa (Asignación, Files y Cierre)</h2>
+            <p className="text-xs text-slate-500">
+              Marca cada paso con un clic y registra quién entrega/recibe carpetas.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => handleSave(false)}
+            className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 cursor-pointer"
+          >
+            <Save className="h-3.5 w-3.5" />
+            <span>Guardar ciclo</span>
+          </button>
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-2">
+          {/* 1. Asignación y Moodle */}
+          <div className="space-y-2 rounded-xl border border-slate-100 bg-slate-50/70 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/60">
+            <p className="font-bold text-slate-700 dark:text-slate-200">1. Asignación, Nombramiento y Moodle</p>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                value={form.lifecycle?.assignedBy ?? ""}
+                onChange={(e) =>
+                  setForm({ ...form, lifecycle: { ...form.lifecycle, assignedBy: e.target.value } })
+                }
+                placeholder="Asignado por (atención)"
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-900"
+              />
+              <input
+                type="date"
+                value={form.lifecycle?.assignedAt ?? ""}
+                onChange={(e) =>
+                  setForm({ ...form, lifecycle: { ...form.lifecycle, assignedAt: e.target.value } })
+                }
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="number"
+                value={form.lifecycle?.moodleListCount ?? ""}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    lifecycle: {
+                      ...form.lifecycle,
+                      moodleListCount: e.target.value ? Number(e.target.value) : null,
+                    },
+                  })
+                }
+                placeholder="Participantes Moodle"
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-900"
+              />
+              <input
+                type="number"
+                value={form.lifecycle?.midwayAdditions ?? ""}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    lifecycle: {
+                      ...form.lifecycle,
+                      midwayAdditions: e.target.value ? Number(e.target.value) : null,
+                    },
+                  })
+                }
+                placeholder="Incorporaciones"
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-900"
+              />
+            </div>
+            <div className="flex flex-wrap gap-3 pt-1">
+              {(
+                [
+                  ["nombramientoDone", "Nombramiento"],
+                  ["moodleCreated", "Curso Moodle"],
+                  ["waGroupReady", "Grupo WA"],
+                  ["accessSent", "Accesos enviados"],
+                ] as const
+              ).map(([k, lbl]) => (
+                <label key={k} className="flex items-center gap-1.5 font-medium cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.lifecycle?.[k])}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        lifecycle: { ...form.lifecycle, [k]: e.target.checked },
+                      })
+                    }
+                  />
+                  <span>{lbl}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {/* 2. Recepción de Files */}
+          <div className="space-y-2 rounded-xl border border-slate-100 bg-slate-50/70 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/60">
+            <div className="flex items-center justify-between">
+              <p className="font-bold text-slate-700 dark:text-slate-200">2. Recepción de Carpeta de Files</p>
+              <label className="flex items-center gap-1.5 font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.lifecycle?.filesReceived)}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      lifecycle: { ...form.lifecycle, filesReceived: e.target.checked },
+                    })
+                  }
+                />
+                <span>Recibida</span>
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                value={form.lifecycle?.filesReceivedFrom ?? ""}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    lifecycle: { ...form.lifecycle, filesReceivedFrom: e.target.value },
+                  })
+                }
+                placeholder="Quién entrega los files"
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-900"
+              />
+              <input
+                type="date"
+                value={form.lifecycle?.filesReceivedAt ?? ""}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    lifecycle: { ...form.lifecycle, filesReceivedAt: e.target.value },
+                  })
+                }
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900"
+              />
+            </div>
+
+            <div className="flex items-center justify-between border-t border-slate-200 pt-2 dark:border-slate-800">
+              <label className="flex items-center gap-1.5 font-bold text-violet-700 dark:text-violet-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.lifecycle?.hasIntermediate)}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      lifecycle: { ...form.lifecycle, hasIntermediate: e.target.checked },
+                    })
+                  }
+                />
+                <span>Maestría: Diplomado intermedio</span>
+              </label>
+              {form.lifecycle?.hasIntermediate && (
+                <input
+                  type="number"
+                  value={form.lifecycle?.intermediateUntilModule ?? ""}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      lifecycle: {
+                        ...form.lifecycle,
+                        intermediateUntilModule: e.target.value ? Number(e.target.value) : null,
+                      },
+                    })
+                  }
+                  placeholder="Hasta Mód #"
+                  className="w-28 rounded-lg border border-violet-200 bg-white px-2 py-1 dark:border-violet-800 dark:bg-slate-900"
+                />
+              )}
+            </div>
+          </div>
+
+          {/* 3. Carpeta de cierre */}
+          <div className="space-y-2 rounded-xl border border-slate-100 bg-slate-50/70 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/60">
+            <div className="flex items-center justify-between">
+              <p className="font-bold text-slate-700 dark:text-slate-200">3. Carpeta de Cierre</p>
+              <label className="flex items-center gap-1.5 font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.lifecycle?.closingFolderDone)}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      lifecycle: { ...form.lifecycle, closingFolderDone: e.target.checked },
+                    })
+                  }
+                />
+                <span>Entregada</span>
+              </label>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <input
+                value={form.lifecycle?.closingFolderTo ?? ""}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    lifecycle: { ...form.lifecycle, closingFolderTo: e.target.value },
+                  })
+                }
+                placeholder="A quién se entrega"
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900"
+              />
+              <input
+                value={form.lifecycle?.closingFolderBy ?? ""}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    lifecycle: { ...form.lifecycle, closingFolderBy: e.target.value },
+                  })
+                }
+                placeholder="Por quién"
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900"
+              />
+              <input
+                type="date"
+                value={form.lifecycle?.closingFolderAt ?? ""}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    lifecycle: { ...form.lifecycle, closingFolderAt: e.target.value },
+                  })
+                }
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900"
+              />
+            </div>
+          </div>
+
+          {/* 4. Entrega final de carpeta de files */}
+          <div className="space-y-2 rounded-xl border border-slate-100 bg-slate-50/70 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/60">
+            <div className="flex items-center justify-between">
+              <p className="font-bold text-slate-700 dark:text-slate-200">4. Entrega Final de Carpeta de Files</p>
+              <label className="flex items-center gap-1.5 font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.lifecycle?.filesDelivered)}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      lifecycle: { ...form.lifecycle, filesDelivered: e.target.checked },
+                    })
+                  }
+                />
+                <span>Entregada</span>
+              </label>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <input
+                value={form.lifecycle?.filesDeliveredTo ?? ""}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    lifecycle: { ...form.lifecycle, filesDeliveredTo: e.target.value },
+                  })
+                }
+                placeholder="A quién se entrega"
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900"
+              />
+              <input
+                value={form.lifecycle?.filesDeliveredHow ?? ""}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    lifecycle: { ...form.lifecycle, filesDeliveredHow: e.target.value },
+                  })
+                }
+                placeholder="Cómo (acta/mano)"
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900"
+              />
+              <input
+                type="date"
+                value={form.lifecycle?.filesDeliveredAt ?? ""}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    lifecycle: { ...form.lifecycle, filesDeliveredAt: e.target.value },
+                  })
+                }
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* Historial de sesiones */}
       <section className="space-y-3">
