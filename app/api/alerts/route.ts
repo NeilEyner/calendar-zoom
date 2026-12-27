@@ -177,16 +177,14 @@ export async function GET() {
         };
       });
 
-    // 5. Próximos a monografía (POR_TERMINAR, última/penúltima sesión o con fecha de entrega)
+    // 5. Próximos a monografía (POR_TERMINAR o última/penúltima sesión, aún no en MONOGRAFIA)
     const upcomingMonographs = progRows
       .filter((p) => {
-        if (p.status === "FINALIZADO") return false;
-        const mono = monoMap.get(p.id);
+        if (p.status === "FINALIZADO" || p.status === "MONOGRAFIA") return false;
         const nearEnd =
           p.status === "POR_TERMINAR" ||
           (p.status === "ACTIVO" && (p.currentSession ?? 0) >= Math.max(1, p.totalSessions - 1));
-        const hasDue = Boolean(mono?.dueDate);
-        return nearEnd || p.status === "MONOGRAFIA" || hasDue;
+        return nearEnd;
       })
       .map((p) => {
         const mono = monoMap.get(p.id);
@@ -208,6 +206,33 @@ export async function GET() {
           isIntermediate: mono?.isIntermediate ?? false,
         };
       })
+      .sort((a, b) => a.label.localeCompare(b.label));
+
+    // 6. Ya iniciaron monografía (MONOGRAFIA o con ficha en monographs)
+    const startedMonographs = progRows
+      .filter((p) => p.status === "MONOGRAFIA" || monoMap.has(p.id))
+      .map((p) => {
+        const mono = monoMap.get(p.id);
+        return {
+          id: p.id,
+          siglaBadge: siglaBadge(p),
+          label: whatsappGroupDisplay(p),
+          shortLabel: shortName(p),
+          officialLabel: officialName(p),
+          schedule: formatSchedule(p.daysOfWeek, p.startTime, p.endTime),
+          lostSessions: lostByProg.get(p.id) ?? 0,
+          status: p.status,
+          monoStatus: mono?.monoStatus ?? "EN_CURSO",
+          dueDate: mono?.dueDate ?? null,
+          responsible: mono?.responsible ?? null,
+          participantCount: mono?.participantCount ?? null,
+          folderColorOrType: mono?.folderColorOrType ?? null,
+          currentModule: p.currentModule ?? 1,
+          currentSession: p.currentSession ?? 1,
+          totalSessions: p.totalSessions,
+          isIntermediate: mono?.isIntermediate ?? false,
+        };
+      })
       .sort((a, b) => {
         if (a.dueDate && b.dueDate) return a.dueDate.localeCompare(b.dueDate);
         if (a.dueDate) return -1;
@@ -222,6 +247,7 @@ export async function GET() {
       missingTeacher,
       notStarted,
       upcomingMonographs,
+      startedMonographs,
     });
   } catch (err) {
     return handleApiError(err);

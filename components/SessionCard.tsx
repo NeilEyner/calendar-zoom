@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import { suggestFlag } from "@/lib/progression";
+import { laPazNow } from "@/lib/scheduling";
 import {
   buildMeetingTitle,
   formatDateEs,
@@ -50,6 +51,7 @@ export function SessionCard({
     field: "sessionDone" | "youtubeUploaded" | "linkSentTeacher" | "linkSentGroup"
   ) => void;
 }) {
+  const isFutureDate = date > laPazNow().date;
   const isMono = program.status === "MONOGRAFIA" && !program.managedByMe;
   const start = (session?.startTime ?? program.startTime)?.slice(0, 5) ?? "";
   const end = (session?.endTime ?? program.endTime)?.slice(0, 5) ?? "";
@@ -235,16 +237,24 @@ export function SessionCard({
 
           <button
             type="button"
+            disabled={isFutureDate && !session?.sessionDone}
+            title={
+              isFutureDate && !session?.sessionDone
+                ? "No puedes marcar como realizada una clase futura"
+                : session?.sessionDone
+                  ? "Restablecer (quitar realizada)"
+                  : "Marcar como realizada"
+            }
             onClick={() => onToggleSession(program, session, "sessionDone")}
             className={clsx(
-              "inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition-colors cursor-pointer",
+              "inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed",
               session?.sessionDone
                 ? "bg-indigo-600 text-white"
                 : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400"
             )}
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
-            <span>Realizada</span>
+            <span>{session?.sessionDone && isFutureDate ? "Restablecer" : "Realizada"}</span>
           </button>
 
           <button

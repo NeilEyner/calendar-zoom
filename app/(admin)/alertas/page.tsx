@@ -10,6 +10,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  GraduationCap,
   Repeat,
   UserX,
 } from "lucide-react";
@@ -94,9 +95,34 @@ interface AlertsPayload {
     totalSessions: number;
     isIntermediate: boolean;
   }[];
+  startedMonographs: {
+    id: string;
+    siglaBadge: string;
+    label: string;
+    shortLabel: string;
+    officialLabel: string;
+    schedule: string;
+    lostSessions: number;
+    status: string;
+    monoStatus: string | null;
+    dueDate: string | null;
+    responsible: string | null;
+    participantCount: number | null;
+    folderColorOrType: string | null;
+    currentModule: number;
+    currentSession: number;
+    totalSessions: number;
+    isIntermediate: boolean;
+  }[];
 }
 
-type SectionKey = "missingTeacher" | "notStarted" | "reschedules" | "successful" | "monographs";
+type SectionKey =
+  | "missingTeacher"
+  | "notStarted"
+  | "reschedules"
+  | "successful"
+  | "monographs"
+  | "startedMonographs";
 
 const fetcher = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : null));
 
@@ -149,6 +175,13 @@ export default function AlertasPage() {
       }`
   );
 
+  const startedMonoLines = (data?.startedMonographs ?? []).map(
+    (m) =>
+      `${m.officialLabel}${m.isIntermediate ? " [INTERMEDIO]" : ""} · Estado: ${m.monoStatus ?? "EN_CURSO"}${
+        m.dueDate ? ` · Entrega: ${m.dueDate}` : ""
+      }${m.responsible ? ` · Resp: ${m.responsible}` : ""}`
+  );
+
   const tabs: { key: SectionKey; label: string; count: number; icon: typeof Bell; tone: string }[] = [
     {
       key: "missingTeacher",
@@ -185,6 +218,13 @@ export default function AlertasPage() {
       icon: BookOpen,
       tone: "text-violet-600",
     },
+    {
+      key: "startedMonographs",
+      label: "En monografía",
+      count: data?.startedMonographs.length ?? 0,
+      icon: GraduationCap,
+      tone: "text-blue-600",
+    },
   ];
 
   return (
@@ -197,7 +237,7 @@ export default function AlertasPage() {
       </div>
 
       {/* Tarjetas de resumen */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         {tabs.map((t) => {
           const Icon = t.icon;
           const active = tab === t.key;
@@ -376,6 +416,47 @@ export default function AlertasPage() {
                   copied={copiedKey === `mo-${m.id}`}
                   onCopy={() =>
                     doCopy(`mo-${m.id}`, waBlock("PRÓXIMOS A MONOGRAFÍA", [monoLines[idx]]))
+                  }
+                />
+              ))}
+            </SectionBlock>
+          )}
+
+          {/* YA INICIARON MONOGRAFÍA */}
+          {tab === "startedMonographs" && (
+            <SectionBlock
+              title="YA INICIARON MONOGRAFÍA"
+              emptyText="No hay programas en etapa de monografía."
+              count={startedMonoLines.length}
+              copied={copiedKey === "all-started-mono"}
+              onCopyAll={() =>
+                doCopy("all-started-mono", waBlock("EN MONOGRAFÍA", startedMonoLines))
+              }
+            >
+              {(data?.startedMonographs ?? []).map((m, idx) => (
+                <AlertItemCard
+                  key={m.id}
+                  programId={m.id}
+                  sigla={m.siglaBadge}
+                  officialTitle={m.officialLabel}
+                  schedule={m.schedule}
+                  moduleLabel={`MOD ${m.currentModule}`}
+                  lostSessions={m.lostSessions}
+                  extraMeta={
+                    [
+                      m.dueDate ? `Entrega: ${m.dueDate}` : null,
+                      m.responsible ? `Resp: ${m.responsible}` : null,
+                      m.participantCount != null ? `${m.participantCount} part.` : null,
+                      m.folderColorOrType ?? null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || undefined
+                  }
+                  badge={m.isIntermediate ? "Intermedio" : m.monoStatus ?? "EN_CURSO"}
+                  badgeTone="indigo"
+                  copied={copiedKey === `sm-${m.id}`}
+                  onCopy={() =>
+                    doCopy(`sm-${m.id}`, waBlock("EN MONOGRAFÍA", [startedMonoLines[idx]]))
                   }
                 />
               ))}

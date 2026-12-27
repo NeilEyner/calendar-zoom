@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import { laPazNow } from "@/lib/scheduling";
-import { shortName, whatsappGroupDisplay } from "@/lib/text";
+import { officialName, shortName, whatsappGroupDisplay } from "@/lib/text";
 import { EditSheet } from "@/components/EditSheet";
 import { FolderModal } from "@/components/FolderModal";
 import type { MonographDto, ProgramDto, ZoomAccountDto } from "@/lib/types";
@@ -33,10 +33,16 @@ const MONO_STATUSES: {
   chip: string;
 }[] = [
   {
-    key: "EN_CURSO",
-    label: "Pendiente / En curso",
+    key: "PENDIENTE",
+    label: "Pendiente",
     short: "Pendiente",
-    chip: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200",
+    chip: "bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100",
+  },
+  {
+    key: "EN_CURSO",
+    label: "En curso",
+    short: "En curso",
+    chip: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200",
   },
   {
     key: "POR_TERMINAR",
@@ -147,7 +153,7 @@ export default function MonografiasPage() {
 
   const filtered = useMemo(() => {
     return allItems.filter((it) => {
-      if (tab === "pending") return ["EN_CURSO", "POR_TERMINAR", "URGENTE"].includes(it.status);
+      if (tab === "pending") return ["PENDIENTE", "EN_CURSO", "POR_TERMINAR", "URGENTE"].includes(it.status);
       if (tab === "urgent") return it.status === "URGENTE";
       if (tab === "intermediate") return Boolean(it.mono?.isIntermediate || it.program.lifecycle?.hasIntermediate);
       if (tab === "done") return ["ENTREGA_REGISTRADA", "CARPETA_CIERRE_LISTA"].includes(it.status);
@@ -277,18 +283,17 @@ export default function MonografiasPage() {
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-baseline gap-x-2">
+                      <div className="space-y-0.5">
                         <Link
                           href={`/programas/${p.id}`}
-                          className="text-base font-extrabold text-slate-900 hover:underline dark:text-white"
+                          className="block text-sm font-extrabold leading-snug text-slate-900 hover:underline dark:text-white"
                         >
-                          {waLabel}
+                          {officialName(p)}
                         </Link>
-                        {waLabel !== short && short && (
-                          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                            {short}
-                          </span>
-                        )}
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          {short && <span>{short}</span>}
+                          {waLabel && waLabel !== short && <span>· {waLabel}</span>}
+                        </div>
                       </div>
                     </div>
 

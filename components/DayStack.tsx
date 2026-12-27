@@ -140,17 +140,46 @@ export function DayStack() {
     >();
     for (const d of dates) map.set(d, []);
 
+    const included = new Set<string>();
     for (const sl of data?.slots ?? []) {
       const p = programsMap.get(sl.programId);
       // Monografías desaparecen de los días de sesiones
       if (!p || p.status === "MONOGRAFIA") continue;
       const list = map.get(sl.date);
       if (!list) continue;
+      included.add(`${p.id}|${sl.date}`);
       list.push({
         program: p,
         session: sessionsMap.get(`${p.id}|${sl.date}`),
         slot: sl,
         issueType: issueMap.get(sl.id) ?? null,
+      });
+    }
+
+    // Mantener visibles las sesiones marcadas como "No se dictó" (isCancelled) para poder restablecerlas
+    for (const s of data?.sessions ?? []) {
+      if (!s.isCancelled) continue;
+      if (included.has(`${s.programId}|${s.date}`)) continue;
+      const p = programsMap.get(s.programId);
+      if (!p || p.status === "MONOGRAFIA") continue;
+      const list = map.get(s.date);
+      if (!list) continue;
+      const start = (s.startTime ?? p.startTime ?? "19:00").slice(0, 5);
+      const end = (s.endTime ?? p.endTime ?? "21:00").slice(0, 5);
+      list.push({
+        program: p,
+        session: s,
+        slot: {
+          id: `${p.id}|${s.date}|cancelled`,
+          programId: p.id,
+          accountId: s.zoomAccountId ?? p.zoomAccountId,
+          date: s.date,
+          start,
+          end,
+          label: shortName(p),
+          sharedKey: p.sharedGroupKey,
+        },
+        issueType: null,
       });
     }
 

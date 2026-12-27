@@ -280,6 +280,18 @@ export function ClassRow({
                   COR
                 </span>
               )}
+              {session?.isCancelled && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleMarkNotTaught();
+                  }}
+                  className="shrink-0 rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-rose-700 cursor-pointer"
+                >
+                  No dictada · Restablecer
+                </button>
+              )}
               <span className="rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200">
                 MOD {mod ?? "—"} · SES {ses ?? "—"}
               </span>
@@ -470,6 +482,15 @@ export function ClassRow({
                 <span className="rounded-lg bg-indigo-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
                   Próxima
                 </span>
+              )}
+              {session?.isCancelled && (
+                <button
+                  type="button"
+                  onClick={handleMarkNotTaught}
+                  className="rounded-lg bg-rose-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white hover:bg-rose-700 cursor-pointer"
+                >
+                  No dictada · Restablecer
+                </button>
               )}
             </div>
 

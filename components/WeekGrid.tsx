@@ -389,16 +389,44 @@ export function WeekGrid() {
           date={expandedDate}
           today={today}
           nowMinutes={data.nowMinutes}
-          items={(data.slots ?? [])
-            .filter((s) => s.date === expandedDate)
-            .map((sl) => ({
-              program: programsMap.get(sl.programId)!,
-              session: sessMap.get(`${sl.programId}|${expandedDate}`),
-              slot: sl,
-              issueType: issueMap.get(sl.id) ?? null,
-            }))
-            .filter((x) => Boolean(x.program) && x.program.status !== "MONOGRAFIA")
-            .sort((a, b) => a.slot.start.localeCompare(b.slot.start))}
+          items={(() => {
+            const slotItems = (data.slots ?? [])
+              .filter((s) => s.date === expandedDate)
+              .map((sl) => ({
+                program: programsMap.get(sl.programId)!,
+                session: sessMap.get(`${sl.programId}|${expandedDate}`),
+                slot: sl,
+                issueType: issueMap.get(sl.id) ?? null,
+              }))
+              .filter((x) => Boolean(x.program) && x.program.status !== "MONOGRAFIA");
+
+            const seen = new Set(slotItems.map((x) => x.program.id));
+            const cancelledItems = (data.sessions ?? [])
+              .filter((s) => s.date === expandedDate && s.isCancelled && !seen.has(s.programId))
+              .map((s) => {
+                const p = programsMap.get(s.programId)!;
+                return {
+                  program: p,
+                  session: s,
+                  slot: {
+                    id: `${s.programId}|${expandedDate}|cancelled`,
+                    programId: s.programId,
+                    accountId: s.zoomAccountId ?? p?.zoomAccountId ?? null,
+                    date: expandedDate,
+                    start: (s.startTime ?? p?.startTime ?? "19:00").slice(0, 5),
+                    end: (s.endTime ?? p?.endTime ?? "21:00").slice(0, 5),
+                    label: p?.code ?? "?",
+                    sharedKey: p?.sharedGroupKey,
+                  },
+                  issueType: null as Issue["type"] | null,
+                };
+              })
+              .filter((x) => Boolean(x.program) && x.program.status !== "MONOGRAFIA");
+
+            return [...slotItems, ...cancelledItems].sort((a, b) =>
+              a.slot.start.localeCompare(b.slot.start)
+            );
+          })()}
           accounts={data.accounts}
           platforms={data.platforms}
           programsMap={programsMap}
