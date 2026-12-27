@@ -174,16 +174,6 @@ export function DayCard({
     return (
       <div
         className="fixed inset-0 z-40 flex flex-col bg-slate-50 dark:bg-slate-950"
-        onTouchStart={(e) => {
-          touchStartY.current = e.touches[0].clientY;
-        }}
-        onTouchEnd={(e) => {
-          if (touchStartY.current !== null) {
-            const dy = e.changedTouches[0].clientY - touchStartY.current;
-            if (dy > 90 && window.scrollY === 0) onCollapse();
-          }
-          touchStartY.current = null;
-        }}
       >
         <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col overflow-hidden">
           <header className="flex items-center justify-between border-b border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900">
@@ -328,7 +318,7 @@ export function DayCard({
         </div>
       </div>
 
-      {prevModalOpen && (
+      {!readOnly && prevModalOpen && (
         <div
           className="mb-2 space-y-1 rounded-2xl border border-rose-200 bg-rose-50/70 p-2 text-xs dark:border-rose-900 dark:bg-rose-950/30"
           onClick={(e) => e.stopPropagation()}

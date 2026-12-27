@@ -21,9 +21,12 @@ interface AlertsPayload {
   reschedules: {
     id: string;
     programId: string;
+    siglaBadge: string;
     label: string;
     shortLabel: string;
     officialLabel: string;
+    schedule: string;
+    lostSessions: number;
     teacherName: string | null;
     originalDate: string;
     newDate: string;
@@ -40,17 +43,20 @@ interface AlertsPayload {
     date: string;
     startTime: string;
     endTime: string;
+    siglaBadge: string;
     label: string;
     shortLabel: string;
     officialLabel: string;
+    schedule: string;
+    lostSessions: number;
     moduleNumber: number | null;
     sessionNumber: number | null;
     teacherName: string | null;
-    youtubeUploaded: boolean;
     zoomName: string | null;
   }[];
   missingTeacher: {
     id: string;
+    siglaBadge: string;
     label: string;
     shortLabel: string;
     officialLabel: string;
@@ -62,6 +68,7 @@ interface AlertsPayload {
   }[];
   notStarted: {
     id: string;
+    siglaBadge: string;
     label: string;
     shortLabel: string;
     officialLabel: string;
@@ -72,9 +79,12 @@ interface AlertsPayload {
   }[];
   upcomingMonographs: {
     id: string;
+    siglaBadge: string;
     label: string;
     shortLabel: string;
     officialLabel: string;
+    schedule: string;
+    lostSessions: number;
     status: string;
     monoStatus: string | null;
     dueDate: string | null;
@@ -230,9 +240,11 @@ export default function AlertasPage() {
                 <AlertItemCard
                   key={m.id}
                   programId={m.id}
-                  title={m.label}
-                  subtitle={m.shortLabel}
-                  meta={`${m.schedule || "Sin horario"} · MOD ${m.currentModule} · ${m.lostSessions} sesiones perdidas`}
+                  sigla={m.siglaBadge}
+                  officialTitle={m.officialLabel}
+                  schedule={m.schedule}
+                  moduleLabel={`MOD ${m.currentModule}`}
+                  lostSessions={m.lostSessions}
                   badge={m.pendingTeacherUpdate ? "Cambio módulo" : "Sin docente"}
                   badgeTone="rose"
                   copied={copiedKey === `m-${m.id}`}
@@ -257,9 +269,11 @@ export default function AlertasPage() {
                 <AlertItemCard
                   key={n.id}
                   programId={n.id}
-                  title={n.label}
-                  subtitle={n.shortLabel}
-                  meta={`${n.schedule || "Sin horario"} · MOD ${n.currentModule} · ${n.lostSessions} sesiones perdidas`}
+                  sigla={n.siglaBadge}
+                  officialTitle={n.officialLabel}
+                  schedule={n.schedule}
+                  moduleLabel={`MOD ${n.currentModule}`}
+                  lostSessions={n.lostSessions}
                   badge={`${n.lostSessions} perdidas`}
                   badgeTone="amber"
                   copied={copiedKey === `n-${n.id}`}
@@ -284,9 +298,12 @@ export default function AlertasPage() {
                 <AlertItemCard
                   key={r.id}
                   programId={r.programId}
-                  title={r.label}
-                  subtitle={r.shortLabel}
-                  meta={`${r.originalDate} → ${r.newDate} (${r.newStartTime}-${r.newEndTime})${r.zoomName ? ` · ${r.zoomName}` : ""} · ${r.reason}`}
+                  sigla={r.siglaBadge}
+                  officialTitle={r.officialLabel}
+                  schedule={r.schedule}
+                  moduleLabel={`MOD ${r.currentModule ?? "?"}`}
+                  lostSessions={r.lostSessions}
+                  extraMeta={`${r.originalDate} → ${r.newDate}${r.zoomName ? ` · ${r.zoomName}` : ""} · Motivo: ${r.reason}`}
                   badge={r.newDate}
                   badgeTone="indigo"
                   copied={copiedKey === `r-${r.id}`}
@@ -311,11 +328,14 @@ export default function AlertasPage() {
                 <AlertItemCard
                   key={s.id}
                   programId={s.programId}
-                  title={s.label}
-                  subtitle={s.shortLabel}
-                  meta={`${s.date} (${s.startTime}-${s.endTime}) · MOD ${s.moduleNumber ?? "?"} SES ${s.sessionNumber ?? "?"} · ${s.teacherName || "Sin docente"}`}
-                  badge={s.youtubeUploaded ? "YouTube OK" : "Sin YouTube"}
-                  badgeTone={s.youtubeUploaded ? "emerald" : "amber"}
+                  sigla={s.siglaBadge}
+                  officialTitle={s.officialLabel}
+                  schedule={s.schedule || `${s.startTime}-${s.endTime}`}
+                  moduleLabel={`MOD ${s.moduleNumber ?? "?"} · SES ${s.sessionNumber ?? "?"}`}
+                  lostSessions={s.lostSessions}
+                  extraMeta={`${s.date} · ${s.teacherName || "Sin docente"}`}
+                  badge={s.date}
+                  badgeTone="emerald"
                   copied={copiedKey === `s-${s.id}`}
                   onCopy={() =>
                     doCopy(`s-${s.id}`, waBlock("SESIONES REALIZADAS", [successLines[idx]]))
@@ -338,9 +358,19 @@ export default function AlertasPage() {
                 <AlertItemCard
                   key={m.id}
                   programId={m.id}
-                  title={m.label}
-                  subtitle={m.shortLabel}
-                  meta={`MOD ${m.currentModule} · SES ${m.currentSession}/${m.totalSessions}${m.dueDate ? ` · Entrega: ${m.dueDate}` : ""}${m.responsible ? ` · ${m.responsible}` : ""}`}
+                  sigla={m.siglaBadge}
+                  officialTitle={m.officialLabel}
+                  schedule={m.schedule}
+                  moduleLabel={`MOD ${m.currentModule} · SES ${m.currentSession}/${m.totalSessions}`}
+                  lostSessions={m.lostSessions}
+                  extraMeta={
+                    [
+                      m.dueDate ? `Entrega: ${m.dueDate}` : null,
+                      m.responsible ? `Resp: ${m.responsible}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || undefined
+                  }
                   badge={m.isIntermediate ? "Intermedio" : m.dueDate ?? m.status}
                   badgeTone="violet"
                   copied={copiedKey === `mo-${m.id}`}
@@ -406,18 +436,24 @@ function SectionBlock({
 
 function AlertItemCard({
   programId,
-  title,
-  subtitle,
-  meta,
+  sigla,
+  officialTitle,
+  schedule,
+  moduleLabel,
+  lostSessions,
+  extraMeta,
   badge,
   badgeTone,
   copied,
   onCopy,
 }: {
   programId: string;
-  title: string;
-  subtitle: string;
-  meta: string;
+  sigla: string;
+  officialTitle: string;
+  schedule: string;
+  moduleLabel: string;
+  lostSessions: number;
+  extraMeta?: string;
   badge: string;
   badgeTone: "rose" | "amber" | "indigo" | "emerald" | "violet";
   copied: boolean;
@@ -432,22 +468,35 @@ function AlertItemCard({
   };
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/70 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/60">
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <div className="flex flex-wrap items-baseline gap-1.5">
-          <Link
-            href={`/programas/${programId}`}
-            className="text-sm font-extrabold text-slate-900 hover:underline dark:text-white"
-          >
-            {title}
-          </Link>
-          {subtitle && title !== subtitle && (
-            <span className="text-[11px] font-semibold text-slate-500">{subtitle}</span>
-          )}
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="rounded-lg bg-slate-900 px-2 py-0.5 font-mono text-[11px] font-extrabold text-white dark:bg-white dark:text-slate-900">
+            [{sigla}]
+          </span>
           <span className={clsx("rounded-lg px-2 py-0.5 text-[10px] font-bold", toneCls[badgeTone])}>
             {badge}
           </span>
+          <span className="rounded-lg bg-slate-200/80 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+            {moduleLabel}
+          </span>
+          {lostSessions > 0 && (
+            <span className="rounded-lg bg-rose-50 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+              {lostSessions} sesiones perdidas
+            </span>
+          )}
         </div>
-        <p className="text-slate-600 dark:text-slate-300">{meta}</p>
+
+        <Link
+          href={`/programas/${programId}`}
+          className="block text-sm font-extrabold text-slate-900 hover:underline dark:text-white"
+        >
+          {officialTitle}
+        </Link>
+
+        <p className="text-slate-600 dark:text-slate-300">
+          {schedule || "Sin horario"}
+          {extraMeta ? ` · ${extraMeta}` : ""}
+        </p>
       </div>
 
       <button

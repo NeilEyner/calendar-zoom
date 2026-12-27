@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import useSWR from "swr";
-import { AlertTriangle, Link2Off, Radio, UserCheck, Video } from "lucide-react";
+import { AlertTriangle, Link2Off, Radio, UserCheck } from "lucide-react";
 import { addDays, expandPrograms, findIssues, freeNow, laPazNow, mondayOf } from "@/lib/scheduling";
 import { shortName } from "@/lib/text";
 import { KpiCard } from "@/components/KpiCard";
@@ -11,10 +11,10 @@ import { ConflictBadge } from "@/components/ConflictBadge";
 import type { ProgramDto, SessionDto, ZoomAccountDto } from "@/lib/types";
 
 const fetcher = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : []));
-type TabKey = "youtube" | "nolink" | "conflicts" | "free" | "teacher";
+type TabKey = "nolink" | "conflicts" | "free" | "teacher";
 
 export default function IndicadoresPage() {
-  const [tab, setTab] = useState<TabKey>("youtube");
+  const [tab, setTab] = useState<TabKey>("nolink");
   const now = laPazNow();
   const from = mondayOf(now.date);
   const to = addDays(from, 13);
@@ -24,11 +24,6 @@ export default function IndicadoresPage() {
   const { data: sessions = [] } = useSWR<SessionDto[]>("/api/sessions", fetcher);
 
   const progMap = useMemo(() => new Map(programs.map((p) => [p.id, p])), [programs]);
-
-  const pendingYoutube = useMemo(
-    () => sessions.filter((s) => s.sessionDone && !s.youtubeUploaded),
-    [sessions]
-  );
 
   const withoutZoomLink = useMemo(
     () =>
@@ -72,16 +67,7 @@ export default function IndicadoresPage() {
         </p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <KpiCard
-          title="Videos pendientes"
-          value={pendingYoutube.length}
-          subtitle="Realizadas sin YouTube"
-          tone={pendingYoutube.length > 0 ? "warning" : "success"}
-          icon={<Video className="h-4 w-4" />}
-          active={tab === "youtube"}
-          onClick={() => setTab("youtube")}
-        />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           title="Sin enlace Zoom"
           value={withoutZoomLink.length}
@@ -128,35 +114,6 @@ export default function IndicadoresPage() {
 
       {/* Detalle clicado */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-        {tab === "youtube" && (
-          <div className="space-y-3">
-            <h2 className="font-bold">Sesiones realizadas pendientes de YouTube</h2>
-            {pendingYoutube.length === 0 ? (
-              <p className="text-sm text-slate-500">Todo al día.</p>
-            ) : (
-              pendingYoutube.map((s) => {
-                const p = progMap.get(s.programId);
-                return (
-                  <div
-                    key={s.id}
-                    className="flex items-center justify-between rounded-xl border border-slate-100 p-3 text-sm dark:border-slate-800"
-                  >
-                    <div>
-                      <span className="font-semibold">{p ? shortName(p) : s.programId}</span> ·{" "}
-                      {s.date} · MOD {s.moduleNumber ?? "?"} SES {s.sessionNumber ?? "?"}
-                    </div>
-                    {p && (
-                      <Link href={`/programas/${p.id}`} className="text-xs font-medium text-indigo-600 hover:underline">
-                        Abrir
-                      </Link>
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </div>
-        )}
-
         {tab === "nolink" && (
           <div className="space-y-3">
             <h2 className="font-bold">Programas activos sin enlace Zoom guardado</h2>

@@ -345,17 +345,6 @@ export function DayStack() {
   return (
     <div
       className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-[720px] lg:max-w-6xl flex-col gap-3 px-3 pt-3 pb-44"
-      onTouchStart={(e) => {
-        touchStartX.current = e.touches[0].clientX;
-      }}
-      onTouchEnd={(e) => {
-        if (touchStartX.current !== null && !expandedDate) {
-          const dx = e.changedTouches[0].clientX - touchStartX.current;
-          if (dx > 60) setCenterDate((d) => addDays(d, -1));
-          else if (dx < -60) setCenterDate((d) => addDays(d, 1));
-        }
-        touchStartX.current = null;
-      }}
     >
       {/* Cabecera mínima */}
       <header className="flex items-center justify-between px-1">

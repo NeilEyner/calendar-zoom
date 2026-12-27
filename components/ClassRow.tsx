@@ -581,17 +581,6 @@ export function ClassRow({
               <CheckCircle2 className="h-3.5 w-3.5" />
               <span>{session?.sessionDone ? "Realizada" : "Pendiente"}</span>
             </span>
-            <span
-              className={clsx(
-                "inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold",
-                session?.youtubeUploaded
-                  ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200"
-                  : "bg-slate-100 text-slate-500 dark:bg-slate-800"
-              )}
-            >
-              <Video className="h-3.5 w-3.5" />
-              <span>{session?.youtubeUploaded ? "YouTube" : "Sin video"}</span>
-            </span>
           </div>
         )}
 

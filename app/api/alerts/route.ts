@@ -20,6 +20,17 @@ function formatDays(days: number[]) {
   return days.map((d) => DAY_NAMES[d] ?? String(d)).join(" - ");
 }
 
+function formatSchedule(days: number[], startTime?: string | null, endTime?: string | null) {
+  const d = formatDays(days);
+  const t = startTime && endTime ? `${startTime.slice(0, 5)} - ${endTime.slice(0, 5)}` : "";
+  return [d, t].filter(Boolean).join(": ");
+}
+
+function siglaBadge(p: { code?: string | null; versionRaw?: string | null; modality?: string | null }) {
+  const s = shortName(p);
+  return [s, p.modality?.trim().toUpperCase()].filter(Boolean).join(" - ");
+}
+
 export async function GET() {
   try {
     const session = await requireSession();
@@ -64,9 +75,12 @@ export async function GET() {
       return {
         id: r.id,
         programId: r.programId,
+        siglaBadge: p ? siglaBadge(p) : "Programa",
         label: p ? whatsappGroupDisplay(p) : "Programa",
         shortLabel: p ? shortName(p) : "",
         officialLabel: p ? officialName(p) : "Programa",
+        schedule: p ? formatSchedule(p.daysOfWeek, r.newStartTime, r.newEndTime) : `${r.newStartTime.slice(0, 5)} - ${r.newEndTime.slice(0, 5)}`,
+        lostSessions: lostByProg.get(r.programId) ?? 0,
         teacherName: p?.teacherName ?? null,
         originalDate: r.originalDate,
         newDate: r.newDate,
@@ -92,13 +106,15 @@ export async function GET() {
           date: s.date,
           startTime: s.startTime?.slice(0, 5) ?? p?.startTime?.slice(0, 5) ?? "",
           endTime: s.endTime?.slice(0, 5) ?? p?.endTime?.slice(0, 5) ?? "",
+          siglaBadge: p ? siglaBadge(p) : "Programa",
           label: p ? whatsappGroupDisplay(p) : "Programa",
           shortLabel: p ? shortName(p) : "",
           officialLabel: p ? officialName(p) : "Programa",
+          schedule: p ? formatSchedule(p.daysOfWeek, s.startTime ?? p.startTime, s.endTime ?? p.endTime) : "",
+          lostSessions: lostByProg.get(s.programId) ?? 0,
           moduleNumber: s.moduleNumber ?? p?.currentModule ?? null,
           sessionNumber: s.sessionNumber ?? p?.currentSession ?? null,
           teacherName: s.teacherName ?? p?.teacherName ?? null,
-          youtubeUploaded: s.youtubeUploaded,
           zoomName: acc?.name ?? null,
         };
       });
@@ -112,15 +128,11 @@ export async function GET() {
           (!p.teacherName?.trim() || p.pendingTeacherUpdate)
       )
       .map((p) => {
-        const schedule = [
-          formatDays(p.daysOfWeek),
-          p.startTime && p.endTime ? `${p.startTime.slice(0, 5)} - ${p.endTime.slice(0, 5)}` : "",
-        ]
-          .filter(Boolean)
-          .join(": ");
+        const schedule = formatSchedule(p.daysOfWeek, p.startTime, p.endTime);
         const lost = lostByProg.get(p.id) ?? 0;
         return {
           id: p.id,
+          siglaBadge: siglaBadge(p),
           label: whatsappGroupDisplay(p),
           shortLabel: shortName(p),
           officialLabel: officialName(p),
@@ -142,12 +154,7 @@ export async function GET() {
         return (mod === 1 && ses <= 1 && !p.teacherName?.trim() && !p.isCoordinator) || (mod === 1 && ses <= 1 && hasLost);
       })
       .map((p) => {
-        const schedule = [
-          formatDays(p.daysOfWeek),
-          p.startTime && p.endTime ? `${p.startTime.slice(0, 5)} - ${p.endTime.slice(0, 5)}` : "",
-        ]
-          .filter(Boolean)
-          .join(": ");
+        const schedule = formatSchedule(p.daysOfWeek, p.startTime, p.endTime);
         // Si tiene días programados en los últimos 30 días sin sesiones realizadas, estimar sesiones perdidas si no hay filas canceladas
         let lost = lostByProg.get(p.id) ?? 0;
         if (lost === 0 && p.daysOfWeek.length > 0) {
@@ -159,6 +166,7 @@ export async function GET() {
         }
         return {
           id: p.id,
+          siglaBadge: siglaBadge(p),
           label: whatsappGroupDisplay(p),
           shortLabel: shortName(p),
           officialLabel: officialName(p),
@@ -184,9 +192,12 @@ export async function GET() {
         const mono = monoMap.get(p.id);
         return {
           id: p.id,
+          siglaBadge: siglaBadge(p),
           label: whatsappGroupDisplay(p),
           shortLabel: shortName(p),
           officialLabel: officialName(p),
+          schedule: formatSchedule(p.daysOfWeek, p.startTime, p.endTime),
+          lostSessions: lostByProg.get(p.id) ?? 0,
           status: p.status,
           monoStatus: mono?.monoStatus ?? null,
           dueDate: mono?.dueDate ?? null,

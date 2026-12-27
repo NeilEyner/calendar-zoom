@@ -220,17 +220,6 @@ export function WeekGrid() {
   return (
     <div
       className="mx-auto max-w-[720px] lg:max-w-5xl px-2 pt-3 pb-24 space-y-3"
-      onTouchStart={(e) => {
-        touchStartX.current = e.touches[0].clientX;
-      }}
-      onTouchEnd={(e) => {
-        if (touchStartX.current !== null && !expandedDate) {
-          const dx = e.changedTouches[0].clientX - touchStartX.current;
-          if (dx > 60) setWeekMonday((w) => addDays(w, -7));
-          else if (dx < -60) setWeekMonday((w) => addDays(w, 7));
-        }
-        touchStartX.current = null;
-      }}
     >
       {/* Cabecera */}
       <header className="flex items-center justify-between px-1">

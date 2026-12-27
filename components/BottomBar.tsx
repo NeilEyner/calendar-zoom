@@ -24,14 +24,14 @@ import { IconLegend } from "./IconLegend";
 const PRIMARY_ITEMS: Record<string, { href: string; label: string; icon: typeof Home }> = {
   home: { href: "/", label: "Hoy", icon: Home },
   week: { href: "/calendario", label: "Semana", icon: CalendarDays },
+  monographs: { href: "/monografias", label: "Monografías", icon: BookOpen },
+  alerts: { href: "/alertas", label: "Alertas", icon: Bell },
   messages: { href: "/mensajes", label: "Mensajes", icon: MessageSquareText },
-  notes: { href: "/notas", label: "Notas", icon: FileText },
 };
 
 const MORE_ITEMS = [
-  { href: "/alertas", label: "Alertas", icon: Bell },
   { href: "/programas", label: "Programas", icon: GraduationCap },
-  { href: "/monografias", label: "Monografías", icon: BookOpen },
+  { href: "/notas", label: "Notas", icon: FileText },
   { href: "/cuentas", label: "Cuentas", icon: Monitor },
   { href: "/indicadores", label: "Indicadores", icon: BarChart3 },
   { href: "/ajustes", label: "Ajustes", icon: Settings },
@@ -43,17 +43,17 @@ export function BottomBar({ order }: { order?: string[] }) {
   const [legendOpen, setLegendOpen] = useState(false);
 
   const keys =
-    order && order.length >= 4
+    order && order.length >= 5
       ? order.filter((k) => PRIMARY_ITEMS[k])
-      : ["home", "week", "messages", "notes"];
+      : ["home", "week", "monographs", "alerts", "messages"];
 
   return (
     <>
       <nav
         aria-label="Navegación principal"
-        className="fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95 lg:bottom-4 lg:inset-x-auto lg:left-1/2 lg:-translate-x-1/2 lg:w-[460px] lg:rounded-3xl lg:border lg:shadow-xl"
+        className="fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95 lg:bottom-4 lg:inset-x-auto lg:left-1/2 lg:-translate-x-1/2 lg:w-[540px] lg:rounded-3xl lg:border lg:shadow-xl"
       >
-        <div className="mx-auto flex h-16 max-w-[720px] items-center justify-around px-2">
+        <div className="mx-auto flex h-16 max-w-[720px] items-center justify-around px-1">
           {keys.map((key) => {
             const item = PRIMARY_ITEMS[key];
             if (!item) return null;
@@ -66,13 +66,14 @@ export function BottomBar({ order }: { order?: string[] }) {
                 aria-label={item.label}
                 title={item.label}
                 className={clsx(
-                  "flex h-12 w-14 items-center justify-center rounded-2xl transition-colors",
+                  "flex h-12 w-12 flex-col items-center justify-center gap-0.5 rounded-2xl transition-colors",
                   active
                     ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-400"
                     : "text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-900"
                 )}
               >
-                <Icon className="h-6 w-6" />
+                <Icon className="h-5 w-5" />
+                <span className="text-[9px] font-bold leading-none">{item.label}</span>
               </Link>
             );
           })}
@@ -83,13 +84,14 @@ export function BottomBar({ order }: { order?: string[] }) {
             title="Más"
             onClick={() => setMoreOpen(true)}
             className={clsx(
-              "flex h-12 w-14 items-center justify-center rounded-2xl transition-colors cursor-pointer",
+              "flex h-12 w-12 flex-col items-center justify-center gap-0.5 rounded-2xl transition-colors cursor-pointer",
               MORE_ITEMS.some((m) => pathname.startsWith(m.href))
                 ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-400"
                 : "text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-900"
             )}
           >
-            <MoreHorizontal className="h-6 w-6" />
+            <MoreHorizontal className="h-5 w-5" />
+            <span className="text-[9px] font-bold leading-none">Más</span>
           </button>
         </div>
       </nav>

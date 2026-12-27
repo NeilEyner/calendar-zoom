@@ -193,17 +193,6 @@ export default function VistaPublicaPage() {
   return (
     <div
       className="mx-auto flex min-h-screen max-w-[720px] flex-col gap-3 px-3 pt-3 pb-8"
-      onTouchStart={(e) => {
-        touchStartX.current = e.touches[0].clientX;
-      }}
-      onTouchEnd={(e) => {
-        if (touchStartX.current !== null && !expandedDate) {
-          const dx = e.changedTouches[0].clientX - touchStartX.current;
-          if (dx > 60) setCenterDate((d) => addDays(d, -1));
-          else if (dx < -60) setCenterDate((d) => addDays(d, 1));
-        }
-        touchStartX.current = null;
-      }}
     >
       <header className="flex items-center justify-between px-1">
         <div className="flex items-center gap-1">
