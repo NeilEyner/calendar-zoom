@@ -23,7 +23,19 @@ export async function GET(req: Request) {
 
 const upsertSchema = z.object({
   programId: z.string().uuid(),
-  monoStatus: z.enum(["PENDIENTE", "EN_CURSO", "POR_TERMINAR", "URGENTE", "ENTREGA_REGISTRADA", "CARPETA_CIERRE_LISTA"]).optional(),
+  monoStatus: z
+    .enum([
+      "SESION_MONOGRAFIA",
+      "PENDIENTE",
+      "EN_CURSO",
+      "POR_TERMINAR",
+      "URGENTE",
+      "EN_ENTREGA",
+      "ENTREGA_REGISTRADA",
+      "REALIZAR_DOCUMENTACION",
+      "CARPETA_CIERRE_LISTA",
+    ])
+    .optional(),
   registryNumber: z.number().int().min(0).nullable().optional(),
   responsible: z.string().max(120).nullable().optional(),
   participantCount: z.number().int().min(0).nullable().optional(),

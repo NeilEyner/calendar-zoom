@@ -12,7 +12,17 @@ export const zoomMeetingType = pgEnum("zoom_meeting_type", ["REUNION", "TRAMITE"
 export const zoomMeetingStatus = pgEnum("zoom_meeting_status", ["ACTIVA", "CANCELADA"]);
 export const rescheduleStatus = pgEnum("reschedule_status", ["ACTIVA", "ANULADA"]);
 export const folderMilestone = pgEnum("folder_milestone", ["APERTURA_ACTA", "RECEPCION_PARTICIPANTES", "RETIRO_CIERRE"]);
-export const monographStatus = pgEnum("monograph_status", ["PENDIENTE", "EN_CURSO", "POR_TERMINAR", "URGENTE", "ENTREGA_REGISTRADA", "CARPETA_CIERRE_LISTA"]);
+export const monographStatus = pgEnum("monograph_status", [
+  "SESION_MONOGRAFIA",
+  "PENDIENTE",
+  "EN_CURSO",
+  "POR_TERMINAR",
+  "URGENTE",
+  "EN_ENTREGA",
+  "ENTREGA_REGISTRADA",
+  "REALIZAR_DOCUMENTACION",
+  "CARPETA_CIERRE_LISTA",
+]);
 
 export const programStatus = pgEnum("program_status", ["ACTIVO", "MONOGRAFIA", "POR_TERMINAR", "PAUSADO", "FINALIZADO"]);
 export const flagColor = pgEnum("flag_color", ["VERDE", "AMARILLO", "NARANJA", "ROJO"]);

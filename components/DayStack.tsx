@@ -62,6 +62,10 @@ export function DayStack() {
   const [moduleBanner, setModuleBanner] = useState<{ programId: string; text: string } | null>(
     null
   );
+  const [mod5Prompt, setMod5Prompt] = useState<{ programId: string; nextModule: number } | null>(
+    null
+  );
+  const [mod5SessionDate, setMod5SessionDate] = useState(initialNow.date);
 
   const touchStartX = useRef<number | null>(null);
   const fromDate = addDays(centerDate, -1);
@@ -273,10 +277,15 @@ export function DayStack() {
         if (!res.ok) throw new Error("Error al guardar");
         const json = await res.json();
         if (json?.moduleChanged) {
-          setModuleBanner({
-            programId: program.id,
-            text: `M${json.nextModule}·S${json.nextSession}`,
-          });
+          if ((json.nextModule ?? 0) >= 5) {
+            setMod5SessionDate(today);
+            setMod5Prompt({ programId: program.id, nextModule: json.nextModule });
+          } else {
+            setModuleBanner({
+              programId: program.id,
+              text: `M${json.nextModule}·S${json.nextSession}`,
+            });
+          }
         }
         mutate();
       } catch {
@@ -362,10 +371,15 @@ export function DayStack() {
       const json = await res.json();
       mutate();
       if (json.moduleChanged) {
-        setModuleBanner({
-          programId,
-          text: `M${json.currentModule}·S${json.currentSession}`,
-        });
+        if ((json.currentModule ?? 0) >= 5) {
+          setMod5SessionDate(today);
+          setMod5Prompt({ programId, nextModule: json.currentModule });
+        } else {
+          setModuleBanner({
+            programId,
+            text: `M${json.currentModule}·S${json.currentSession}`,
+          });
+        }
       }
     },
     [mutate]
@@ -373,7 +387,7 @@ export function DayStack() {
 
   return (
     <div
-      className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-[720px] lg:max-w-6xl flex-col gap-3 px-3 pt-3 pb-44"
+      className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-[720px] lg:max-w-[1440px] flex-col gap-3 px-3 lg:px-6 pt-3 pb-44"
     >
       {/* Cabecera mínima */}
       <header className="flex items-center justify-between px-1">
@@ -554,6 +568,84 @@ export function DayStack() {
 
       {!expandedDate && editingProgram === undefined && (
         <QuickNotesDock onNewProgram={() => setEditingProgram(null)} onToast={showToast} />
+      )}
+
+      {mod5Prompt && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setMod5Prompt(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1">
+              <span className="inline-block rounded-lg bg-indigo-100 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                Pasa a Módulo {mod5Prompt.nextModule}
+              </span>
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                {programsMap.get(mod5Prompt.programId)
+                  ? shortName(programsMap.get(mod5Prompt.programId)!)
+                  : "Programa"}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                ¿Este programa tendrá docente en Módulo {mod5Prompt.nextModule} o inicia Sesión de Monografía?
+              </p>
+            </div>
+
+            <div className="space-y-1.5 rounded-2xl bg-slate-50 p-3 dark:bg-slate-950">
+              <label className="block text-[11px] font-bold text-slate-500">
+                Si es Monografía, fecha de sesión de monografía:
+              </label>
+              <input
+                type="date"
+                value={mod5SessionDate}
+                onChange={(e) => setMod5SessionDate(e.target.value)}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold dark:border-slate-700 dark:bg-slate-900"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const p = programsMap.get(mod5Prompt.programId);
+                  setMod5Prompt(null);
+                  if (p) setEditingProgram(p);
+                }}
+                className="rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+              >
+                Tendrá docente (Mód {mod5Prompt.nextModule})
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const pid = mod5Prompt.programId;
+                  await fetch(`/api/programs/${pid}`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ status: "MONOGRAFIA", pendingTeacherUpdate: false }),
+                  });
+                  await fetch("/api/monographs", {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      programId: pid,
+                      monoStatus: "SESION_MONOGRAFIA",
+                      dueDate: mod5SessionDate || null,
+                    }),
+                  });
+                  setMod5Prompt(null);
+                  showToast("Marcado como Sesión de Monografía");
+                  mutate();
+                }}
+                className="rounded-2xl bg-indigo-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-indigo-700 cursor-pointer"
+              >
+                Es Sesión de Monografía
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {editingProgram !== undefined && (

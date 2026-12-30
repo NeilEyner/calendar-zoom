@@ -148,7 +148,16 @@ export interface FolderMovementDto {
 export interface MonographDto {
   id: string;
   programId: string;
-  monoStatus: "PENDIENTE" | "EN_CURSO" | "POR_TERMINAR" | "URGENTE" | "ENTREGA_REGISTRADA" | "CARPETA_CIERRE_LISTA";
+  monoStatus:
+    | "SESION_MONOGRAFIA"
+    | "PENDIENTE"
+    | "EN_CURSO"
+    | "POR_TERMINAR"
+    | "URGENTE"
+    | "EN_ENTREGA"
+    | "ENTREGA_REGISTRADA"
+    | "REALIZAR_DOCUMENTACION"
+    | "CARPETA_CIERRE_LISTA";
   registryNumber?: number | null;
   responsible?: string | null;
   participantCount?: number | null;

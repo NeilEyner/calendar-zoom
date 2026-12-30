@@ -66,6 +66,7 @@ interface AlertsPayload {
     currentSession: number;
     lostSessions: number;
     pendingTeacherUpdate: boolean;
+    isLastSession?: boolean;
   }[];
   notStarted: {
     id: string;
@@ -285,7 +286,13 @@ export default function AlertasPage() {
                   schedule={m.schedule}
                   moduleLabel={`MOD ${m.currentModule}`}
                   lostSessions={m.lostSessions}
-                  badge={m.pendingTeacherUpdate ? "Cambio módulo" : "Sin docente"}
+                  badge={
+                    m.pendingTeacherUpdate
+                      ? "Cambio módulo"
+                      : m.isLastSession
+                        ? "Última sesión · Conseguir docente"
+                        : "Sin docente"
+                  }
                   badgeTone="rose"
                   copied={copiedKey === `m-${m.id}`}
                   onCopy={() => doCopy(`m-${m.id}`, waBlock("PRESENTAR DOCENTE", [missingLines[idx]]))}

@@ -173,10 +173,16 @@ export function ClassRow({
   const end = session?.endTime ?? program.endTime;
 
   const projected = projectSessionForDate(program, today, date);
-  const mod = session?.moduleNumber ?? projected.moduleNumber;
-  const ses = session?.sessionNumber ?? projected.sessionNumber;
+  const isFuturePending = date > today && !session?.sessionDone;
+  const mod = isFuturePending
+    ? (projected.moduleNumber ?? session?.moduleNumber)
+    : (session?.moduleNumber ?? projected.moduleNumber);
+  const ses = isFuturePending
+    ? (projected.sessionNumber ?? session?.sessionNumber)
+    : (session?.sessionNumber ?? projected.sessionNumber);
   const teacher = session?.teacherName ?? program.teacherName;
-  const missingTeacher = !program.isCoordinator && (!teacher?.trim() || projected.waitingTeacher);
+  const isLastSession = !program.isCoordinator && ses != null && ses >= program.totalSessions;
+  const missingTeacher = !program.isCoordinator && (!teacher?.trim() || projected.waitingTeacher || isLastSession);
   const zoomLink = session?.zoomLink ?? program.savedZoomLink ?? account?.fixedLink ?? "";
 
   const effectiveFlag =
@@ -295,6 +301,11 @@ export function ClassRow({
               <span className="rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200">
                 MOD {mod ?? "—"} · SES {ses ?? "—"}
               </span>
+              {isLastSession && (
+                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                  Última · Conseguir docente
+                </span>
+              )}
               {missingTeacher ? (
                 <UserX className="h-3.5 w-3.5 shrink-0 text-rose-500" aria-label="Falta docente" />
               ) : (
@@ -529,7 +540,12 @@ export function ClassRow({
                 )}
               </div>
               <span className="inline-flex items-center gap-1 truncate">
-                {missingTeacher ? (
+                {isLastSession && (
+                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                  Última · Conseguir docente
+                </span>
+              )}
+              {missingTeacher ? (
                   <UserX className="h-3.5 w-3.5 shrink-0 text-rose-500" />
                 ) : (
                   <UserCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" />

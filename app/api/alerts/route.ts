@@ -119,17 +119,20 @@ export async function GET() {
         };
       });
 
-    // 3. Falta docente (excluye programas con coordinador)
+    // 3. Falta docente o está en última sesión (excluye programas con coordinador)
     const missingTeacher = progRows
       .filter(
         (p) =>
           ["ACTIVO", "POR_TERMINAR"].includes(p.status) &&
           !p.isCoordinator &&
-          (!p.teacherName?.trim() || p.pendingTeacherUpdate)
+          (!p.teacherName?.trim() ||
+            p.pendingTeacherUpdate ||
+            (p.currentSession != null && p.currentSession >= p.totalSessions))
       )
       .map((p) => {
         const schedule = formatSchedule(p.daysOfWeek, p.startTime, p.endTime);
         const lost = lostByProg.get(p.id) ?? 0;
+        const isLastSession = p.currentSession != null && p.currentSession >= p.totalSessions;
         return {
           id: p.id,
           siglaBadge: siglaBadge(p),
@@ -141,6 +144,7 @@ export async function GET() {
           currentSession: p.currentSession ?? 1,
           lostSessions: lost,
           pendingTeacherUpdate: p.pendingTeacherUpdate,
+          isLastSession,
         };
       });
 

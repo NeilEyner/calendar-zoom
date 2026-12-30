@@ -289,7 +289,7 @@ export function DayCard({
   return (
     <section
       className={clsx(
-        "flex flex-col rounded-3xl border p-3 lg:min-h-[340px]",
+        "flex flex-col rounded-3xl border p-3 lg:p-4 lg:min-h-[540px]",
         dayKind === "today"
           ? "border-2 border-indigo-500 bg-white shadow-md ring-2 ring-indigo-100 dark:border-indigo-500 dark:bg-slate-900 dark:ring-indigo-950/60"
           : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
@@ -346,7 +346,7 @@ export function DayCard({
         </div>
       )}
 
-      <div className="space-y-1.5 overflow-y-auto pb-1 max-h-[60vh] lg:max-h-[calc(100vh-20rem)]">
+      <div className="space-y-1.5 overflow-y-auto pb-1 max-h-[60vh] lg:max-h-[calc(100vh-12rem)]">
         {items.length === 0 ? (
           <div className="flex items-center justify-center gap-1.5 py-5 text-xs font-medium text-slate-400">
             <Calendar className="h-4 w-4" aria-hidden /> Sin clases
