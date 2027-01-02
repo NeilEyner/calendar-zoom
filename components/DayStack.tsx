@@ -15,12 +15,13 @@ import {
   Mail,
   Pencil,
   Rocket,
+  Search,
   UserX,
   X,
 } from "lucide-react";
 import clsx from "clsx";
 import { addDays, laPazNow, type Issue, type Slot } from "@/lib/scheduling";
-import { shortName, whatsappGroupDisplay } from "@/lib/text";
+import { shortName, versionSearchKeys, whatsappGroupDisplay } from "@/lib/text";
 import { formatShortRange } from "@/lib/ui-format";
 import { DayCard } from "./DayCard";
 import { IconButton } from "./IconButton";
@@ -74,6 +75,7 @@ export function DayStack() {
     null
   );
   const [deliveryDate, setDeliveryDate] = useState(addDays(initialNow.date, 7));
+  const [searchQuery, setSearchQuery] = useState("");
 
   const fromDate = centerDate;
   const toDate = addDays(centerDate, 1);
@@ -133,6 +135,38 @@ export function DayStack() {
     return map;
   }, [data?.issues]);
 
+  const accountsMap = useMemo(
+    () => new Map((data?.accounts ?? []).map((a) => [a.id, a])),
+    [data?.accounts]
+  );
+
+  const matchesSearch = useCallback(
+    (p: ProgramDto, extra?: string | null) => {
+      const q = searchQuery.trim().toLowerCase();
+      if (!q) return true;
+      const accName = p.zoomAccountId ? accountsMap.get(p.zoomAccountId)?.name : "";
+      const hay = [
+        p.code,
+        p.fullName,
+        p.whatsappGroupName,
+        p.versionRaw,
+        p.teacherName,
+        p.modality,
+        accName,
+        extra,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      if (hay.includes(q)) return true;
+      const qKeys = versionSearchKeys(q).map((k) => k.toLowerCase());
+      if (p.versionNumber && qKeys.includes(String(p.versionNumber))) return true;
+      const pKeys = versionSearchKeys(p.versionRaw).map((k) => k.toLowerCase());
+      return pKeys.some((k) => k.includes(q));
+    },
+    [searchQuery, accountsMap]
+  );
+
   // Monografías separadas (no influyen en los días de sesiones Zoom)
   const monoMap = useMemo(
     () => new Map((data?.monographs ?? []).map((m) => [m.programId, m])),
@@ -145,20 +179,21 @@ export function DayStack() {
         (p) =>
           ["ACTIVO", "POR_TERMINAR"].includes(p.status) &&
           !p.isCoordinator &&
-          (!p.teacherName?.trim() || p.pendingTeacherUpdate)
+          (!p.teacherName?.trim() || p.pendingTeacherUpdate) &&
+          matchesSearch(p)
       )
       .sort((a, b) => (a.code ?? "").localeCompare(b.code ?? ""));
-  }, [data?.programs]);
+  }, [data?.programs, matchesSearch]);
 
   const needMonoSessionPrograms = useMemo(() => {
     return (data?.programs ?? [])
       .filter((p) => {
         if (p.status !== "MONOGRAFIA") return false;
         const m = monoMap.get(p.id);
-        return !m || m.monoStatus === "SESION_MONOGRAFIA";
+        return (!m || m.monoStatus === "SESION_MONOGRAFIA") && matchesSearch(p);
       })
       .sort((a, b) => (a.code ?? "").localeCompare(b.code ?? ""));
-  }, [data?.programs, monoMap]);
+  }, [data?.programs, monoMap, matchesSearch]);
 
   const deliveringMonoPrograms = useMemo(() => {
     return (data?.programs ?? [])
@@ -166,8 +201,10 @@ export function DayStack() {
         if (p.status !== "MONOGRAFIA") return false;
         const m = monoMap.get(p.id);
         if (!m) return false;
-        return !["SESION_MONOGRAFIA", "CARPETA_CIERRE_LISTA", "ENTREGA_REGISTRADA"].includes(
-          m.monoStatus
+        return (
+          !["SESION_MONOGRAFIA", "CARPETA_CIERRE_LISTA", "ENTREGA_REGISTRADA"].includes(
+            m.monoStatus
+          ) && matchesSearch(p, m.dueDate)
         );
       })
       .sort((a, b) => {
@@ -175,17 +212,17 @@ export function DayStack() {
         const db = monoMap.get(b.id)?.dueDate ?? "9999-99-99";
         return da.localeCompare(db);
       });
-  }, [data?.programs, monoMap]);
+  }, [data?.programs, monoMap, matchesSearch]);
 
   const monografias = useMemo(() => {
     return (data?.programs ?? [])
-      .filter((p) => p.status === "MONOGRAFIA")
+      .filter((p) => p.status === "MONOGRAFIA" && matchesSearch(p))
       .sort((a, b) => {
         if (a.priority === "URGENTE" && b.priority !== "URGENTE") return -1;
         if (a.priority !== "URGENTE" && b.priority === "URGENTE") return 1;
         return (a.code ?? "").localeCompare(b.code ?? "");
       });
-  }, [data?.programs]);
+  }, [data?.programs, matchesSearch]);
 
   const itemsByDate = useMemo(() => {
     const map = new Map<
@@ -199,12 +236,14 @@ export function DayStack() {
       const p = programsMap.get(sl.programId);
       // Monografías desaparecen de los días de sesiones
       if (!p || p.status === "MONOGRAFIA") continue;
+      const sess = sessionsMap.get(`${p.id}|${sl.date}`);
+      if (!matchesSearch(p, sess?.teacherName)) continue;
       const list = map.get(sl.date);
       if (!list) continue;
       included.add(`${p.id}|${sl.date}`);
       list.push({
         program: p,
-        session: sessionsMap.get(`${p.id}|${sl.date}`),
+        session: sess,
         slot: sl,
         issueType: issueMap.get(sl.id) ?? null,
       });
@@ -444,8 +483,8 @@ export function DayStack() {
     <div
       className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-[720px] lg:max-w-[1440px] flex-col gap-3 px-3 lg:px-6 pt-3 pb-44"
     >
-      {/* Cabecera mínima */}
-      <header className="flex items-center justify-between px-1">
+      {/* Cabecera mínima + Buscador */}
+      <header className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -468,6 +507,28 @@ export function DayStack() {
           >
             <ChevronRight className="h-5 w-5" />
           </button>
+        </div>
+
+        <div className="relative flex-1 min-w-[200px] max-w-md">
+          <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar programa, sigla, docente, Zoom..."
+            aria-label="Buscar en el calendario"
+            className="h-10 w-full rounded-2xl border border-slate-200 bg-white pl-9 pr-9 text-xs font-medium shadow-xs focus:border-indigo-400 focus:outline-none dark:border-slate-800 dark:bg-slate-900"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              aria-label="Limpiar búsqueda"
+              onClick={() => setSearchQuery("")}
+              className="absolute right-2.5 top-2.5 rounded-full p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </div>
 
         {centerDate !== today && (

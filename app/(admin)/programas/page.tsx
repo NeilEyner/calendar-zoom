@@ -10,6 +10,7 @@ import { officialName, shortName, whatsappGroupDisplay } from "@/lib/text";
 import { format12hRange } from "@/lib/ui-format";
 import { ConflictBadge } from "@/components/ConflictBadge";
 import { FlagDot } from "@/components/FlagDot";
+import { TeacherPicker } from "@/components/TeacherPicker";
 import { ZoomAvailabilityPicker } from "@/components/ZoomAvailabilityPicker";
 import type { ProgramDto, ZoomAccountDto } from "@/lib/types";
 
@@ -46,7 +47,9 @@ export default function ProgramasPage() {
   const [versionRaw, setVersionRaw] = useState("");
   const [fullName, setFullName] = useState("");
   const [modality, setModality] = useState("VIRTUAL");
+  const [teacherDegree, setTeacherDegree] = useState("");
   const [teacherName, setTeacherName] = useState("");
+  const [teacherPhone, setTeacherPhone] = useState("");
   const [zoomAccountId, setZoomAccountId] = useState("");
   const [daysOfWeek, setDaysOfWeek] = useState<number[]>([6]);
   const [startTime, setStartTime] = useState("19:00");
@@ -108,7 +111,9 @@ export default function ProgramasPage() {
           versionRaw,
           fullName,
           modality,
+          teacherDegree: teacherDegree || null,
           teacherName,
+          teacherPhone: teacherPhone || null,
           zoomAccountId: zoomAccountId || null,
           daysOfWeek,
           startTime,
@@ -140,7 +145,9 @@ export default function ProgramasPage() {
         setCode("");
         setVersionRaw("");
         setFullName("");
+        setTeacherDegree("");
         setTeacherName("");
+        setTeacherPhone("");
         setContactPhone("");
         setWhatsappGroupName("");
         setTotalModules("");
@@ -368,13 +375,22 @@ export default function ProgramasPage() {
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-medium">Docente</label>
-                <input
-                  value={teacherName}
-                  onChange={(e) => setTeacherName(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium">Docente (seleccionar o escribir)</label>
+                <TeacherPicker
+                  compact
+                  degree={teacherDegree}
+                  name={teacherName}
+                  phone={teacherPhone}
+                  onChange={(next) => {
+                    setTeacherDegree(next.degree);
+                    setTeacherName(next.name);
+                    setTeacherPhone(next.phone);
+                  }}
                 />
+                {teacherPhone && (
+                  <p className="font-mono text-[11px] text-slate-500">Tel: {teacherPhone}</p>
+                )}
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium">Duración / Tipo</label>

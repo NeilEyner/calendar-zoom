@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { and, eq, gte } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { programs, sessions } from "@/db/schema";
+import { programs, sessions, teachers } from "@/db/schema";
 import { handleApiError, requireSession, scoped } from "@/lib/workspace";
 import { buildMeetingTitle, parseVersion } from "@/lib/text";
 import { laPazNow } from "@/lib/scheduling";
@@ -138,6 +138,27 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
 
     if (!updated) {
       return NextResponse.json({ error: "Programa no encontrado" }, { status: 404 });
+    }
+
+    if (updated.teacherName?.trim()) {
+      await db
+        .insert(teachers)
+        .values({
+          workspaceId: session.workspaceId,
+          degree: updated.teacherDegree ?? null,
+          name: updated.teacherName.trim(),
+          phone: updated.teacherPhone ?? updated.contactPhone ?? null,
+        })
+        .onConflictDoUpdate({
+          target: [teachers.workspaceId, teachers.name],
+          set: {
+            ...(updated.teacherDegree ? { degree: updated.teacherDegree } : {}),
+            ...(updated.teacherPhone || updated.contactPhone
+              ? { phone: updated.teacherPhone ?? updated.contactPhone }
+              : {}),
+            updatedAt: new Date(),
+          },
+        });
     }
 
     // Si cambió módulo, sesión, docente o datos del título, sincronizar sesiones pendientes desde hoy

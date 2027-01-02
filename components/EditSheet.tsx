@@ -12,6 +12,7 @@ import {
   type Issue,
 } from "@/lib/scheduling";
 import { shortZoomName } from "@/lib/ui-format";
+import { TeacherPicker } from "./TeacherPicker";
 import type { ProgramDto, ZoomAccountDto } from "@/lib/types";
 
 const DAY_CHIPS = [
@@ -71,6 +72,7 @@ export function EditSheet({
   const [versionRaw, setVersionRaw] = useState(program?.versionRaw ?? "");
   const [modality, setModality] = useState(program?.modality ?? "VIRTUAL");
   const [whatsappGroupName, setWhatsappGroupName] = useState(program?.whatsappGroupName ?? "");
+  const [teacherDegree, setTeacherDegree] = useState(program?.teacherDegree ?? "");
   const [teacherName, setTeacherName] = useState(program?.teacherName ?? "");
   const [teacherPhone, setTeacherPhone] = useState(program?.teacherPhone ?? "");
   const [pendingTeacherUpdate, setPendingTeacherUpdate] = useState<boolean>(
@@ -188,6 +190,7 @@ export function EditSheet({
         versionRaw: versionRaw.trim() || null,
         modality: modality.trim().toUpperCase() || null,
         whatsappGroupName: whatsappGroupName.trim() || null,
+        teacherDegree: teacherDegree.trim() || null,
         teacherName: cleanTeacher,
         teacherPhone: teacherPhone.trim() || null,
         pendingTeacherUpdate: cleanTeacher ? false : pendingTeacherUpdate,
@@ -605,15 +608,20 @@ export function EditSheet({
         <div className="space-y-2">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-[10px] font-bold uppercase text-slate-400">Docente</label>
-              <input
-                value={teacherName}
-                onChange={(e) => {
-                  setTeacherName(e.target.value);
-                  if (e.target.value.trim()) setPendingTeacherUpdate(false);
+              <label className="mb-1 block text-[10px] font-bold uppercase text-slate-400">Docente (seleccionar o escribir)</label>
+              <TeacherPicker
+                degree={teacherDegree}
+                name={teacherName}
+                phone={teacherPhone}
+                onChange={(next) => {
+                  setTeacherDegree(next.degree);
+                  setTeacherName(next.name);
+                  if (next.phone) {
+                    setTeacherPhone(next.phone);
+                    if (!contactPhone) setContactPhone(next.phone);
+                  }
+                  if (next.name.trim()) setPendingTeacherUpdate(false);
                 }}
-                placeholder="Nombre del docente"
-                className="h-11 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
               />
             </div>
             <div>

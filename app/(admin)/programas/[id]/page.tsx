@@ -4,13 +4,14 @@ import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
-import { ArrowLeft, Download, FolderCheck, Save, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowLeft, Download, FolderCheck, Save, Sparkles, Trash2, Users, X } from "lucide-react";
 import clsx from "clsx";
 import { addDays, checkCandidate, expandPrograms, laPazNow, mondayOf, type Issue } from "@/lib/scheduling";
 import { buildMeetingTitle, shortName } from "@/lib/text";
 import { ConflictBadge } from "@/components/ConflictBadge";
 import { CopyButton } from "@/components/CopyButton";
-import type { FolderMovementDto, PlatformServerDto, ProgramDto, SessionDto, ZoomAccountDto } from "@/lib/types";
+import { TeacherPicker } from "@/components/TeacherPicker";
+import type { FolderMovementDto, ModuleTeacherEntry, PlatformServerDto, ProgramDto, SessionDto, ZoomAccountDto } from "@/lib/types";
 
 const fetcher = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : null));
 const DAYS = [
@@ -302,10 +303,48 @@ export default function ProgramDetailPage({ params }: { params: Promise<{ id: st
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-medium">Docente</label>
+          <label className="mb-1 block text-xs font-medium">Docente actual (seleccionar o escribir)</label>
+          <TeacherPicker
+            compact
+            degree={form.teacherDegree}
+            name={form.teacherName ?? ""}
+            phone={form.teacherPhone}
+            onChange={(next) =>
+              setForm({
+                ...form,
+                teacherDegree: next.degree || null,
+                teacherName: next.name,
+                teacherPhone: next.phone || form.teacherPhone || null,
+                pendingTeacherUpdate: next.name.trim() ? false : form.pendingTeacherUpdate,
+              })
+            }
+          />
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium">Grado / Teléfono docente</label>
+          <div className="flex items-center gap-2">
+            <input
+              value={form.teacherDegree ?? ""}
+              onChange={(e) => setForm({ ...form, teacherDegree: e.target.value })}
+              placeholder="Grado (M.Sc.)"
+              className="w-28 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+            />
+            <input
+              value={form.teacherPhone ?? ""}
+              onChange={(e) => setForm({ ...form, teacherPhone: e.target.value })}
+              placeholder="Número docente"
+              className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium">Nombre coordinador</label>
           <input
-            value={form.teacherName ?? ""}
-            onChange={(e) => setForm({ ...form, teacherName: e.target.value })}
+            value={form.coordinatorName ?? ""}
+            onChange={(e) => setForm({ ...form, coordinatorName: e.target.value })}
+            placeholder="Coordinador (si aplica)"
             className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
           />
         </div>
@@ -564,6 +603,135 @@ export default function ProgramDetailPage({ params }: { params: Promise<{ id: st
           </button>
         </div>
       </div>
+
+      {/* Docentes por módulo y números */}
+      <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Users className="h-5 w-5 text-indigo-600" />
+            <div>
+              <h2 className="text-base font-bold">Docentes por módulo y números</h2>
+              <p className="text-xs text-slate-500">
+                Historial y asignación de docentes para cada módulo del programa ({form.totalModules ?? "sin total definido"} módulos).
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => handleSave(false)}
+            className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 cursor-pointer"
+          >
+            <Save className="h-3.5 w-3.5" />
+            <span>Guardar docentes</span>
+          </button>
+        </div>
+
+        <div className="space-y-2">
+          {(() => {
+            const maxSessMod = (sessions ?? []).reduce(
+              (acc, s) => Math.max(acc, s.moduleNumber ?? 0),
+              0
+            );
+            const count = Math.max(
+              form.totalModules ?? 0,
+              form.currentModule ?? 1,
+              maxSessMod,
+              4
+            );
+            return Array.from({ length: count }, (_, idx) => idx + 1).map((modNum) => {
+              const key = String(modNum);
+              const savedEntry: ModuleTeacherEntry | undefined = form.lifecycle?.moduleTeachers?.[key];
+              const sessTeacher = (sessions ?? []).find(
+                (s) => s.moduleNumber === modNum && s.teacherName?.trim()
+              )?.teacherName;
+              const isCurrent = modNum === (form.currentModule ?? 1);
+              const degreeVal =
+                savedEntry?.degree ?? (isCurrent ? form.teacherDegree ?? "" : "");
+              const nameVal =
+                savedEntry?.name ??
+                (isCurrent ? form.teacherName ?? "" : sessTeacher ?? "");
+              const phoneVal =
+                savedEntry?.phone ?? (isCurrent ? form.teacherPhone ?? "" : "");
+
+              const updateModuleTeacher = (patch: ModuleTeacherEntry) => {
+                const nextMap: Record<string, ModuleTeacherEntry> = {
+                  ...(form.lifecycle?.moduleTeachers ?? {}),
+                  [key]: {
+                    degree: patch.degree !== undefined ? patch.degree : degreeVal,
+                    name: patch.name !== undefined ? patch.name : nameVal,
+                    phone: patch.phone !== undefined ? patch.phone : phoneVal,
+                  },
+                };
+                setForm((prev) => ({
+                  ...prev,
+                  ...(isCurrent
+                    ? {
+                        teacherDegree: nextMap[key].degree || null,
+                        teacherName: nextMap[key].name || null,
+                        teacherPhone: nextMap[key].phone || null,
+                        pendingTeacherUpdate: nextMap[key].name?.trim()
+                          ? false
+                          : prev.pendingTeacherUpdate,
+                      }
+                    : {}),
+                  lifecycle: {
+                    ...(prev.lifecycle ?? {}),
+                    moduleTeachers: nextMap,
+                  },
+                }));
+              };
+
+              return (
+                <div
+                  key={modNum}
+                  className={clsx(
+                    "grid gap-2 rounded-xl border p-3 sm:grid-cols-12 sm:items-center",
+                    isCurrent
+                      ? "border-indigo-300 bg-indigo-50/50 dark:border-indigo-800 dark:bg-indigo-950/20"
+                      : "border-slate-100 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-950/40"
+                  )}
+                >
+                  <div className="sm:col-span-2 flex items-center gap-1.5">
+                    <span className="font-mono text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                      MÓD {modNum}
+                    </span>
+                    {isCurrent && (
+                      <span className="rounded bg-indigo-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        ACTUAL
+                      </span>
+                    )}
+                  </div>
+                  <div className="sm:col-span-6">
+                    <TeacherPicker
+                      compact
+                      degree={degreeVal}
+                      name={nameVal ?? ""}
+                      phone={phoneVal}
+                      placeholder={`Docente Módulo ${modNum}...`}
+                      onChange={(next) =>
+                        updateModuleTeacher({
+                          degree: next.degree,
+                          name: next.name,
+                          phone: next.phone || phoneVal,
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="sm:col-span-4">
+                    <input
+                      value={phoneVal ?? ""}
+                      onChange={(e) => updateModuleTeacher({ phone: e.target.value })}
+                      placeholder="Teléfono docente"
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                    />
+                  </div>
+                </div>
+              );
+            });
+          })()}
+        </div>
+      </section>
 
       {/* Ciclo completo del programa (asignación → Moodle/WA → files → intermedio/cierre) */}
       <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">

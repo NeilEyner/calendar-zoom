@@ -82,6 +82,17 @@ export const platformServers = pgTable("platform_servers", {
   active: boolean("active").notNull().default(true),
 }, (t) => [uniqueIndex("plat_ws_domain").on(t.workspaceId, t.domain)]);
 
+// ───────── Directorio de docentes ─────────
+export const teachers = pgTable("teachers", {
+  id: id(),
+  workspaceId: ws(),
+  degree: text("degree"),                        // M.Sc., Dr., Ing., Lic.
+  name: text("name").notNull(),
+  phone: text("phone"),
+  notes: text("notes"),
+  ...stamps,
+}, (t) => [uniqueIndex("teach_ws_name").on(t.workspaceId, t.name)]);
+
 // ───────── Programas ─────────
 export const programs = pgTable("programs", {
   id: id(),

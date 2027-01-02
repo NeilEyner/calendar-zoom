@@ -17,6 +17,20 @@ export interface PlatformServerDto {
   active: boolean;
 }
 
+export interface TeacherDto {
+  id: string;
+  degree: string | null;
+  name: string;
+  phone: string | null;
+  notes: string | null;
+}
+
+export interface ModuleTeacherEntry {
+  degree?: string | null;
+  name?: string | null;
+  phone?: string | null;
+}
+
 export interface ProgramLifecycle {
   assignedBy?: string | null;
   assignedAt?: string | null;
@@ -39,6 +53,7 @@ export interface ProgramLifecycle {
   filesDeliveredTo?: string | null;
   filesDeliveredHow?: string | null;
   filesDeliveredAt?: string | null;
+  moduleTeachers?: Record<string, ModuleTeacherEntry> | null;
 }
 
 export interface ProgramDto {

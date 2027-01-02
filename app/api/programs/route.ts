@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { and, asc, eq, gte, isNull, lte } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { programs, sessionReschedules, sessions, zoomAccounts, zoomMeetings } from "@/db/schema";
+import { programs, sessionReschedules, sessions, teachers, zoomAccounts, zoomMeetings } from "@/db/schema";
 import { handleApiError, requireSession, scoped } from "@/lib/workspace";
 import { parseVersion, versionSearchKeys } from "@/lib/text";
 import { addDays, computeAccountsAvailability, laPazNow } from "@/lib/scheduling";
@@ -189,6 +189,27 @@ export async function POST(req: Request) {
         generalNotes: parsed.data.generalNotes?.trim() || null,
       })
       .returning();
+
+    if (created.teacherName?.trim()) {
+      await db
+        .insert(teachers)
+        .values({
+          workspaceId: session.workspaceId,
+          degree: created.teacherDegree ?? null,
+          name: created.teacherName.trim(),
+          phone: created.teacherPhone ?? created.contactPhone ?? null,
+        })
+        .onConflictDoUpdate({
+          target: [teachers.workspaceId, teachers.name],
+          set: {
+            ...(created.teacherDegree ? { degree: created.teacherDegree } : {}),
+            ...(created.teacherPhone || created.contactPhone
+              ? { phone: created.teacherPhone ?? created.contactPhone }
+              : {}),
+            updatedAt: new Date(),
+          },
+        });
+    }
 
     await recordAudit({
       workspaceId: session.workspaceId,
