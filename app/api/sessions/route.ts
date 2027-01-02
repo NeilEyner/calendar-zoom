@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { programs, sessions } from "@/db/schema";
+import { monographs, programs, sessions } from "@/db/schema";
 import { handleApiError, requireSession, scoped } from "@/lib/workspace";
 import { advance } from "@/lib/progression";
 
@@ -117,6 +117,7 @@ export async function POST(req: Request) {
       .returning();
 
     let moduleChanged = false;
+    let enteringMonograph = false;
     let nextModule: number | null = null;
     let nextSession: number | null = null;
 
@@ -133,10 +134,12 @@ export async function POST(req: Request) {
             currentModule: prog.currentModule,
             currentSession: prog.currentSession,
             totalSessions: prog.totalSessions,
+            totalModules: prog.totalModules,
           },
           1
         );
         moduleChanged = res.moduleChanged;
+        enteringMonograph = Boolean(res.enteringMonograph);
         nextModule = res.currentModule;
         nextSession = res.currentSession;
 
@@ -145,15 +148,48 @@ export async function POST(req: Request) {
           .set({
             currentModule: res.currentModule,
             currentSession: res.currentSession,
-            ...(res.moduleChanged ? { pendingTeacherUpdate: true, teacherName: null } : {}),
+            ...(enteringMonograph
+              ? {
+                  status: "MONOGRAFIA" as const,
+                  occupiesZoom: false,
+                  managedByMe: false,
+                  pendingTeacherUpdate: false,
+                  teacherName: null,
+                }
+              : res.moduleChanged
+                ? { pendingTeacherUpdate: true, teacherName: null }
+                : {}),
             updatedAt: new Date(),
           })
           .where(scoped(programs, session.workspaceId, eq(programs.id, prog.id)));
+
+        if (enteringMonograph) {
+          await db
+            .insert(monographs)
+            .values({
+              workspaceId: session.workspaceId,
+              programId: prog.id,
+              monoStatus: "SESION_MONOGRAFIA",
+            })
+            .onConflictDoUpdate({
+              target: [monographs.programId],
+              set: { monoStatus: "SESION_MONOGRAFIA", updatedAt: new Date() },
+            });
+        }
       }
+    } else if (d.teacherName?.trim()) {
+      await db
+        .update(programs)
+        .set({
+          teacherName: d.teacherName.trim(),
+          pendingTeacherUpdate: false,
+          updatedAt: new Date(),
+        })
+        .where(scoped(programs, session.workspaceId, eq(programs.id, d.programId)));
     }
 
     return NextResponse.json(
-      { ...upserted, moduleChanged, nextModule, nextSession },
+      { ...upserted, moduleChanged, enteringMonograph, nextModule, nextSession },
       { status: 201 }
     );
   } catch (err) {

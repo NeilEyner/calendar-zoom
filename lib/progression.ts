@@ -1,16 +1,26 @@
 // lib/progression.ts — avance/retroceso de sesiones y módulos (4S / 8S / 3S…)
 import type { } from "./scheduling";
 
-export interface Progress { currentModule: number | null; currentSession: number | null; totalSessions: number; }
-export interface ProgressResult extends Progress { moduleChanged: boolean; warning?: string; }
+export interface Progress { currentModule: number | null; currentSession: number | null; totalSessions: number; totalModules?: number | null; }
+export interface ProgressResult extends Progress { moduleChanged: boolean; enteringMonograph?: boolean; warning?: string; }
 
 export function advance(p: Progress, delta: 1 | -1 = 1): ProgressResult {
   const total = Math.max(1, p.totalSessions);
   let mod = p.currentModule ?? 1, ses = p.currentSession ?? (delta === 1 ? 0 : 1);
   if (delta === 1) {
     if (ses < total) return { currentModule: mod, currentSession: ses + 1, totalSessions: total, moduleChanged: false };
-    return { currentModule: mod + 1, currentSession: 1, totalSessions: total, moduleChanged: true,
-      warning: `Terminó el módulo ${mod}. Ahora MOD ${mod + 1} – SESIÓN 1: actualiza el docente (cambia cada módulo) y coordina el inicio.` };
+    const nextMod = mod + 1;
+    const enteringMonograph = Boolean(p.totalModules && nextMod > p.totalModules);
+    return {
+      currentModule: nextMod,
+      currentSession: 1,
+      totalSessions: total,
+      moduleChanged: true,
+      enteringMonograph,
+      warning: enteringMonograph
+        ? `Terminó el último módulo (${mod}/${p.totalModules}). Pasa automáticamente a Sesión de Monografía (sin cuentas Zoom).`
+        : `Terminó el módulo ${mod}. Ahora MOD ${nextMod} – SESIÓN 1: actualiza el docente (cambia cada módulo) y coordina el inicio.`,
+    };
   }
   if (ses > 1) return { currentModule: mod, currentSession: ses - 1, totalSessions: total, moduleChanged: false };
   if (mod > 1) return { currentModule: mod - 1, currentSession: total, totalSessions: total, moduleChanged: true,

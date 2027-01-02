@@ -182,7 +182,7 @@ export function ClassRow({
     : (session?.sessionNumber ?? projected.sessionNumber);
   const teacher = session?.teacherName ?? program.teacherName;
   const isLastSession = !program.isCoordinator && ses != null && ses >= program.totalSessions;
-  const missingTeacher = !program.isCoordinator && (!teacher?.trim() || projected.waitingTeacher || isLastSession);
+  const missingTeacher = !program.isCoordinator && (!teacher?.trim() || projected.waitingTeacher);
   const zoomLink = session?.zoomLink ?? program.savedZoomLink ?? account?.fixedLink ?? "";
 
   const effectiveFlag =

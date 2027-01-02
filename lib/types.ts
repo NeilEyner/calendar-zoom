@@ -51,6 +51,7 @@ export interface ProgramDto {
   currentModule: number | null;
   currentSession: number | null;
   totalSessions: number;
+  totalModules?: number | null;
   durationType?: "3S" | "4S" | "8S" | "CUSTOM";
   teacherDegree?: string | null;
   teacherName: string | null;

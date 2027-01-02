@@ -16,6 +16,7 @@ const patchProgramSchema = z.object({
   currentModule: z.number().int().min(1).nullable().optional(),
   currentSession: z.number().int().min(1).nullable().optional(),
   totalSessions: z.number().int().min(1).max(50).optional(),
+  totalModules: z.number().int().min(1).max(30).nullable().optional(),
   durationType: z.enum(["3S", "4S", "8S", "CUSTOM"]).optional(),
   teacherDegree: z.string().max(40).nullable().optional(),
   teacherName: z.string().max(200).nullable().optional(),
@@ -92,9 +93,16 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     if (d.currentModule !== undefined) updates.currentModule = d.currentModule;
     if (d.currentSession !== undefined) updates.currentSession = d.currentSession;
     if (d.totalSessions !== undefined) updates.totalSessions = d.totalSessions;
+    if (d.totalModules !== undefined) updates.totalModules = d.totalModules;
     if (d.durationType !== undefined) updates.durationType = d.durationType;
     if (d.teacherDegree !== undefined) updates.teacherDegree = d.teacherDegree?.trim() || null;
-    if (d.teacherName !== undefined) updates.teacherName = d.teacherName?.trim() || null;
+    if (d.teacherName !== undefined) {
+      const cleanTeacher = d.teacherName?.trim() || null;
+      updates.teacherName = cleanTeacher;
+      if (cleanTeacher && d.pendingTeacherUpdate === undefined) {
+        updates.pendingTeacherUpdate = false;
+      }
+    }
     if (d.teacherPhone !== undefined) updates.teacherPhone = d.teacherPhone?.trim() || null;
     if (d.pendingTeacherUpdate !== undefined) updates.pendingTeacherUpdate = d.pendingTeacherUpdate;
     if (d.channelType !== undefined) updates.channelType = d.channelType;
@@ -139,7 +147,8 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       d.teacherName !== undefined ||
       d.code !== undefined ||
       d.versionRaw !== undefined ||
-      d.modality !== undefined
+      d.modality !== undefined ||
+      d.whatsappGroupName !== undefined
     ) {
       const today = laPazNow().date;
       await db

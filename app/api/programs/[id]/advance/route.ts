@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { and, eq, gte } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { programs, sessions } from "@/db/schema";
+import { monographs, programs, sessions } from "@/db/schema";
 import { handleApiError, requireSession, scoped } from "@/lib/workspace";
 import { advance } from "@/lib/progression";
 import { laPazNow } from "@/lib/scheduling";
@@ -37,22 +37,45 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
         currentModule: program.currentModule,
         currentSession: program.currentSession,
         totalSessions: program.totalSessions,
+        totalModules: program.totalModules,
       },
       parsed.data.delta
     );
+
+    const enteringMono = Boolean(res.enteringMonograph && parsed.data.delta === 1);
 
     const [updated] = await db
       .update(programs)
       .set({
         currentModule: res.currentModule,
         currentSession: res.currentSession,
-        pendingTeacherUpdate:
-          res.moduleChanged && parsed.data.delta === 1 ? true : program.pendingTeacherUpdate,
+        pendingTeacherUpdate: enteringMono
+          ? false
+          : res.moduleChanged && parsed.data.delta === 1
+            ? true
+            : program.pendingTeacherUpdate,
         ...(res.moduleChanged && parsed.data.delta === 1 ? { teacherName: null } : {}),
+        ...(enteringMono
+          ? { status: "MONOGRAFIA" as const, occupiesZoom: false, managedByMe: false }
+          : {}),
         updatedAt: new Date(),
       })
       .where(scoped(programs, session.workspaceId, eq(programs.id, id)))
       .returning();
+
+    if (enteringMono) {
+      await db
+        .insert(monographs)
+        .values({
+          workspaceId: session.workspaceId,
+          programId: id,
+          monoStatus: "SESION_MONOGRAFIA",
+        })
+        .onConflictDoUpdate({
+          target: [monographs.programId],
+          set: { monoStatus: "SESION_MONOGRAFIA", updatedAt: new Date() },
+        });
+    }
 
     // Sincronizar sesiones no realizadas desde hoy para que las tarjetas muestren el nuevo módulo/sesión
     const today = laPazNow().date;

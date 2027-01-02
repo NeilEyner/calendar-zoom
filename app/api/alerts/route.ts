@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { desc, eq, gte, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { monographs, programs, sessionReschedules, sessions, zoomAccounts } from "@/db/schema";
 import { handleApiError, requireSession, scoped } from "@/lib/workspace";
@@ -50,7 +50,13 @@ export async function GET() {
       db
         .select()
         .from(sessionReschedules)
-        .where(scoped(sessionReschedules, session.workspaceId, eq(sessionReschedules.status, "ACTIVA")))
+        .where(
+          scoped(
+            sessionReschedules,
+            session.workspaceId,
+            and(eq(sessionReschedules.status, "ACTIVA"), gte(sessionReschedules.newDate, today))
+          )
+        )
         .orderBy(desc(sessionReschedules.newDate)),
       db.select().from(monographs).where(scoped(monographs, session.workspaceId)),
       db.select().from(zoomAccounts).where(scoped(zoomAccounts, session.workspaceId)),
@@ -93,9 +99,9 @@ export async function GET() {
       };
     });
 
-    // 2. Sesiones realizadas con éxito (últimas 50)
+    // 2. Sesiones realizadas con éxito (solo hoy y activas, oculta días pasados)
     const successfulSessions = sessRows
-      .filter((s) => s.sessionDone && !s.isCancelled)
+      .filter((s) => s.sessionDone && !s.isCancelled && s.date >= today)
       .slice(0, 50)
       .map((s) => {
         const p = progMap.get(s.programId);
@@ -151,7 +157,7 @@ export async function GET() {
     // 4. Programas sin iniciar (MOD 1 SES <= 1 sin docente o con sesiones perdidas antes de arrancar)
     const notStarted = progRows
       .filter((p) => {
-        if (!["ACTIVO", "PAUSADO"].includes(p.status)) return false;
+        if (p.status !== "ACTIVO") return false;
         const mod = p.currentModule ?? 1;
         const ses = p.currentSession ?? 1;
         const hasLost = (lostByProg.get(p.id) ?? 0) > 0;
@@ -212,9 +218,17 @@ export async function GET() {
       })
       .sort((a, b) => a.label.localeCompare(b.label));
 
-    // 6. Ya iniciaron monografía (MONOGRAFIA o con ficha en monographs)
+    // 6. Ya iniciaron monografía activas (oculta finalizados, pausados o carpetas ya cerradas/entregadas en el pasado)
     const startedMonographs = progRows
-      .filter((p) => p.status === "MONOGRAFIA" || monoMap.has(p.id))
+      .filter((p) => {
+        if (p.status === "FINALIZADO" || p.status === "PAUSADO") return false;
+        const mono = monoMap.get(p.id);
+        if (mono?.monoStatus === "CARPETA_CIERRE_LISTA") return false;
+        if (mono?.monoStatus === "ENTREGA_REGISTRADA" && mono.deliveredAt && mono.deliveredAt < today) {
+          return false;
+        }
+        return p.status === "MONOGRAFIA" || Boolean(mono);
+      })
       .map((p) => {
         const mono = monoMap.get(p.id);
         return {

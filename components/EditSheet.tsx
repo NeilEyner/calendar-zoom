@@ -67,9 +67,17 @@ export function EditSheet({
   onSaved,
 }: EditSheetProps) {
   const [code, setCode] = useState(program?.code ?? "");
+  const [fullName, setFullName] = useState(program?.fullName ?? "");
   const [versionRaw, setVersionRaw] = useState(program?.versionRaw ?? "");
+  const [modality, setModality] = useState(program?.modality ?? "VIRTUAL");
   const [whatsappGroupName, setWhatsappGroupName] = useState(program?.whatsappGroupName ?? "");
   const [teacherName, setTeacherName] = useState(program?.teacherName ?? "");
+  const [teacherPhone, setTeacherPhone] = useState(program?.teacherPhone ?? "");
+  const [pendingTeacherUpdate, setPendingTeacherUpdate] = useState<boolean>(
+    program?.pendingTeacherUpdate ?? false
+  );
+  const [isCoordinator, setIsCoordinator] = useState<boolean>(program?.isCoordinator ?? false);
+  const [coordinatorName, setCoordinatorName] = useState(program?.coordinatorName ?? "");
   const [contactPhone, setContactPhone] = useState(program?.contactPhone ?? "");
   const [zoomAccountId, setZoomAccountId] = useState<string | null>(program?.zoomAccountId ?? null);
   const [daysOfWeek, setDaysOfWeek] = useState<number[]>(program?.daysOfWeek ?? [6]);
@@ -78,6 +86,9 @@ export function EditSheet({
   const [currentModule, setCurrentModule] = useState<number>(program?.currentModule ?? 1);
   const [currentSession, setCurrentSession] = useState<number>(program?.currentSession ?? 1);
   const [totalSessions, setTotalSessions] = useState<number>(program?.totalSessions ?? 4);
+  const [totalModules, setTotalModules] = useState<string>(
+    program?.totalModules ? String(program.totalModules) : ""
+  );
   const [flagColor, setFlagColor] = useState<ProgramDto["flagColor"]>(program?.flagColor ?? null);
   const [status, setStatus] = useState<ProgramDto["status"]>(program?.status ?? "ACTIVO");
   const [savedZoomLink, setSavedZoomLink] = useState(program?.savedZoomLink ?? "");
@@ -169,11 +180,19 @@ export function EditSheet({
     setSaving(true);
     setErrorMsg(null);
     try {
+      const parsedTotalMods = totalModules.trim() ? Math.max(1, Number(totalModules)) : null;
+      const cleanTeacher = teacherName.trim() || null;
       const payload = {
         code: code.trim().toUpperCase(),
+        fullName: fullName.trim() || null,
         versionRaw: versionRaw.trim() || null,
+        modality: modality.trim().toUpperCase() || null,
         whatsappGroupName: whatsappGroupName.trim() || null,
-        teacherName: teacherName.trim() || null,
+        teacherName: cleanTeacher,
+        teacherPhone: teacherPhone.trim() || null,
+        pendingTeacherUpdate: cleanTeacher ? false : pendingTeacherUpdate,
+        isCoordinator,
+        coordinatorName: coordinatorName.trim() || null,
         contactPhone: contactPhone.trim() || null,
         zoomAccountId,
         daysOfWeek,
@@ -182,11 +201,12 @@ export function EditSheet({
         currentModule,
         currentSession,
         totalSessions,
+        totalModules: parsedTotalMods && !Number.isNaN(parsedTotalMods) ? parsedTotalMods : null,
         flagColor,
         status,
         savedZoomLink: savedZoomLink.trim() || null,
         generalNotes: generalNotes.trim() || null,
-        occupiesZoom: Boolean(zoomAccountId),
+        occupiesZoom: status === "MONOGRAFIA" ? false : Boolean(zoomAccountId),
       };
 
       const res = program
@@ -243,9 +263,16 @@ export function EditSheet({
             <X className="h-6 w-6" />
           </button>
 
-          <span className="text-sm font-bold uppercase tracking-wide text-slate-500">
-            {program ? `${code} ${versionRaw}` : "Nuevo"}
-          </span>
+          <div className="min-w-0 flex-1 px-2 text-center">
+            <span className="block truncate text-sm font-extrabold uppercase tracking-wide text-slate-800 dark:text-slate-100">
+              {program ? `${code} ${versionRaw}` : "Nuevo programa"}
+            </span>
+            {fullName && (
+              <span className="block truncate text-[11px] text-slate-500 dark:text-slate-400">
+                {fullName}
+              </span>
+            )}
+          </div>
 
           <button
             type="button"
@@ -259,29 +286,83 @@ export function EditSheet({
           </button>
         </div>
 
-        {/* Sigla + Versión */}
-        <div className="grid grid-cols-2 gap-2">
-          <input
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            placeholder="Sigla (DEDEM)"
-            className="h-12 rounded-2xl border border-slate-200 bg-slate-50 px-3 text-sm font-bold uppercase dark:border-slate-700 dark:bg-slate-950"
-          />
-          <input
-            value={versionRaw}
-            onChange={(e) => setVersionRaw(e.target.value)}
-            placeholder="Versión (XI)"
-            className="h-12 rounded-2xl border border-slate-200 bg-slate-50 px-3 text-sm font-bold uppercase dark:border-slate-700 dark:bg-slate-950"
-          />
-        </div>
+        {/* Identificación del programa */}
+        <div className="space-y-2 rounded-2xl border border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/60">
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <label className="mb-1 block text-[10px] font-bold uppercase text-slate-400">Sigla</label>
+              <input
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="DEDEM"
+                className="h-10 w-full rounded-xl border border-slate-200 bg-white px-2.5 text-sm font-bold uppercase dark:border-slate-700 dark:bg-slate-900"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[10px] font-bold uppercase text-slate-400">Versión</label>
+              <input
+                value={versionRaw}
+                onChange={(e) => setVersionRaw(e.target.value)}
+                placeholder="XI"
+                className="h-10 w-full rounded-xl border border-slate-200 bg-white px-2.5 text-sm font-bold uppercase dark:border-slate-700 dark:bg-slate-900"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[10px] font-bold uppercase text-slate-400">Modalidad</label>
+              <select
+                value={modality}
+                onChange={(e) => setModality(e.target.value)}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-white px-2 text-xs font-bold dark:border-slate-700 dark:bg-slate-900"
+              >
+                <option value="VIRTUAL">VIRTUAL</option>
+                <option value="ESCOLARIZADO">ESCOLARIZADO</option>
+              </select>
+            </div>
+          </div>
 
-        {/* Nombre del grupo WhatsApp */}
-        <input
-          value={whatsappGroupName}
-          onChange={(e) => setWhatsappGroupName(e.target.value)}
-          placeholder="Nombre del grupo WhatsApp"
-          className="h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
-        />
+          <div>
+            <label className="mb-1 block text-[10px] font-bold uppercase text-slate-400">
+              Nombre completo del programa
+            </label>
+            <input
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder="DIPLOMADO EN..."
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-[10px] font-bold uppercase text-slate-400">
+              Nombre del grupo WhatsApp (exacto para título Zoom)
+            </label>
+            <input
+              value={whatsappGroupName}
+              onChange={(e) => setWhatsappGroupName(e.target.value)}
+              placeholder="Nombre exacto del grupo WhatsApp"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 items-center pt-1">
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isCoordinator}
+                onChange={(e) => setIsCoordinator(e.target.checked)}
+              />
+              <span>Coordinación [COR]</span>
+            </label>
+            {isCoordinator && (
+              <input
+                value={coordinatorName}
+                onChange={(e) => setCoordinatorName(e.target.value)}
+                placeholder="Nombre coordinador"
+                className="h-9 w-full rounded-xl border border-slate-200 bg-white px-2.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+              />
+            )}
+          </div>
+        </div>
 
         {/* Días */}
         <div className="flex justify-between gap-1">
@@ -304,6 +385,20 @@ export function EditSheet({
 
         {/* Hora + presets rápidos */}
         <div className="space-y-2">
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-bold text-slate-400">Mód.Tot</span>
+            <input
+              type="number"
+              min={1}
+              max={30}
+              value={totalModules}
+              onChange={(e) => setTotalModules(e.target.value)}
+              placeholder="—"
+              title="Total de módulos (para pasar automático a Monografía)"
+              className="h-10 w-14 rounded-xl border border-slate-200 bg-slate-50 text-center font-mono text-sm font-bold dark:border-slate-700 dark:bg-slate-950"
+            />
+          </div>
+
           <div className="flex items-center gap-2">
             <input
               type="time"
@@ -455,6 +550,20 @@ export function EditSheet({
             </button>
           </div>
 
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-bold text-slate-400">Mód.Tot</span>
+            <input
+              type="number"
+              min={1}
+              max={30}
+              value={totalModules}
+              onChange={(e) => setTotalModules(e.target.value)}
+              placeholder="—"
+              title="Total de módulos (para pasar automático a Monografía)"
+              className="h-10 w-14 rounded-xl border border-slate-200 bg-slate-50 text-center font-mono text-sm font-bold dark:border-slate-700 dark:bg-slate-950"
+            />
+          </div>
+
           <div className="flex items-center gap-2">
             {FLAG_DOTS.map((f) => (
               <button
@@ -495,24 +604,44 @@ export function EditSheet({
         {/* Texto libre: Docente, Teléfono, Enlace, Notas */}
         <div className="space-y-2">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <input
-              value={teacherName}
-              onChange={(e) => setTeacherName(e.target.value)}
-              placeholder="Docente"
-              className="h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
-            />
-            <div className="relative">
-              <Phone className="absolute left-3 top-3.5 h-5 w-5 text-slate-400" />
+            <div>
+              <label className="mb-1 block text-[10px] font-bold uppercase text-slate-400">Docente</label>
               <input
-                type="tel"
-                inputMode="tel"
-                value={contactPhone}
-                onChange={(e) => setContactPhone(e.target.value)}
-                placeholder="Número docente"
-                className="h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 pl-10 pr-3 text-sm dark:border-slate-700 dark:bg-slate-950"
+                value={teacherName}
+                onChange={(e) => {
+                  setTeacherName(e.target.value);
+                  if (e.target.value.trim()) setPendingTeacherUpdate(false);
+                }}
+                placeholder="Nombre del docente"
+                className="h-11 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
               />
             </div>
+            <div>
+              <label className="mb-1 block text-[10px] font-bold uppercase text-slate-400">Teléfono docente / contacto</label>
+              <div className="relative">
+                <Phone className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  value={teacherPhone || contactPhone}
+                  onChange={(e) => {
+                    setTeacherPhone(e.target.value);
+                    setContactPhone(e.target.value);
+                  }}
+                  placeholder="Número teléfono"
+                  className="h-11 w-full rounded-2xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm dark:border-slate-700 dark:bg-slate-950"
+                />
+              </div>
+            </div>
           </div>
+          <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={pendingTeacherUpdate}
+              onChange={(e) => setPendingTeacherUpdate(e.target.checked)}
+            />
+            <span>Marcar como pendiente de docente</span>
+          </label>
           <input
             value={savedZoomLink}
             onChange={(e) => setSavedZoomLink(e.target.value)}

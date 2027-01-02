@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { asc, eq, gte, isNull, lt, lte } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { platformServers, programs, sessionReschedules, sessions, workspaces, zoomAccounts, zoomMeetings } from "@/db/schema";
+import { monographs, platformServers, programs, sessionReschedules, sessions, workspaces, zoomAccounts, zoomMeetings } from "@/db/schema";
 import { handleApiError, requireSession, scoped } from "@/lib/workspace";
 import { addDays, expandMeetings, expandPrograms, findIssues, freeNow, laPazNow } from "@/lib/scheduling";
 
@@ -14,7 +14,7 @@ export async function GET(req: Request) {
     const n = Math.min(14, Math.max(1, Number(searchParams.get("n") || 3)));
     const to = addDays(from, n - 1);
 
-    const [[ws], progRows, accRows, sessRows, reschedRows, meetingRows, prevPendingRows, platRows] = await Promise.all([
+    const [[ws], progRows, accRows, sessRows, reschedRows, meetingRows, prevPendingRows, platRows, monoRows] = await Promise.all([
       db.select().from(workspaces).where(eq(workspaces.id, session.workspaceId)).limit(1),
       db
         .select()
@@ -71,6 +71,7 @@ export async function GET(req: Request) {
         .from(platformServers)
         .where(scoped(platformServers, session.workspaceId))
         .orderBy(asc(platformServers.domain)),
+      db.select().from(monographs).where(scoped(monographs, session.workspaceId)),
     ]);
 
     const minBuffer = ws?.settings?.minBufferMin ?? 15;
@@ -93,6 +94,7 @@ export async function GET(req: Request) {
       programs: progRows,
       accounts: accRows,
       platforms: platRows,
+      monographs: monoRows,
       sessions: sessRows,
       slots,
       issues,

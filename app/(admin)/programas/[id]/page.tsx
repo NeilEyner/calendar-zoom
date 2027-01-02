@@ -136,9 +136,13 @@ export default function ProgramDetailPage({ params }: { params: Promise<{ id: st
           currentModule: form.currentModule,
           currentSession: form.currentSession,
           totalSessions: form.totalSessions,
+          totalModules: form.totalModules ?? null,
+          teacherDegree: form.teacherDegree,
           teacherName: form.teacherName,
-          pendingTeacherUpdate: form.pendingTeacherUpdate,
+          teacherPhone: form.teacherPhone,
+          pendingTeacherUpdate: form.teacherName?.trim() ? false : form.pendingTeacherUpdate,
           whatsappGroupName: form.whatsappGroupName,
+          coordinatorName: form.coordinatorName,
           zoomAccountId: form.zoomAccountId || null,
           daysOfWeek: form.daysOfWeek,
           startTime: form.startTime?.slice(0, 5) || null,
@@ -307,25 +311,48 @@ export default function ProgramDetailPage({ params }: { params: Promise<{ id: st
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-medium">Módulo / Sesión / Total</label>
-          <div className="flex items-center gap-1.5">
+          <label className="mb-1 block text-xs font-medium">
+            Módulo / Total Módulos / Sesión / Total Sesiones
+          </label>
+          <div className="flex flex-wrap items-center gap-1.5">
             <input
               type="number"
+              title="Módulo actual"
               value={form.currentModule ?? 1}
               onChange={(e) => setForm({ ...form, currentModule: Number(e.target.value) })}
-              className="w-16 rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+              className="w-14 rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
             />
+            <span className="text-xs text-slate-400">/</span>
             <input
               type="number"
+              min={1}
+              max={30}
+              placeholder="Mód"
+              title="Total de módulos (para pasar automático a Monografía)"
+              value={form.totalModules ?? ""}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  totalModules: e.target.value ? Number(e.target.value) : null,
+                })
+              }
+              className="w-14 rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+            />
+            <span className="text-xs text-slate-400">·</span>
+            <input
+              type="number"
+              title="Sesión actual"
               value={form.currentSession ?? 1}
               onChange={(e) => setForm({ ...form, currentSession: Number(e.target.value) })}
-              className="w-16 rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+              className="w-14 rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
             />
+            <span className="text-xs text-slate-400">/</span>
             <input
               type="number"
+              title="Total sesiones por módulo"
               value={form.totalSessions ?? 4}
               onChange={(e) => setForm({ ...form, totalSessions: Number(e.target.value) })}
-              className="w-16 rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+              className="w-14 rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
             />
             <button
               type="button"

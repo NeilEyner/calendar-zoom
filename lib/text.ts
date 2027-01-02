@@ -43,7 +43,7 @@ export function whatsappGroupDisplay(p: TextProgram) {
 }
 /** Formato: [NOMBRE DEL GRUPO WHATSAPP] - MOD X - SESION Y - [DOCENTE] (respaldo: [CODIGO] [VERSION] [MODALIDAD]) */
 export function buildMeetingTitle(p: TextProgram) {
-  const wa = clean(p.whatsappGroupName);
+  const wa = (p.whatsappGroupName ?? "").trim();
   const head =
     wa && wa.toUpperCase() !== "SIN_GRUPO_WA"
       ? wa

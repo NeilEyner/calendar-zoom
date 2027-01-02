@@ -71,6 +71,23 @@ describe("Lógica de agenda, progresión y textos", () => {
         teacherName: "M.SC. DAYSI FATIMA MACHICADO APAZA - 71234567",
       })
     ).toBe("MIC XXXV VIRTUAL - MOD 10 - SESION 5 - M.SC. DAYSI FATIMA MACHICADO APAZA");
+    expect(
+      buildMeetingTitle({
+        code: "DEDEM",
+        versionRaw: "XII",
+        modality: "VIRTUAL",
+        isCoordinator: true,
+        whatsappGroupName: "DEDEM XII [COR] - GRUPO EXACTO 71234567",
+        currentModule: 2,
+        currentSession: 1,
+        teacherName: "DR. JUAN PEREZ",
+      })
+    ).toBe("DEDEM XII [COR] - GRUPO EXACTO 71234567 - MOD 2 - SESION 1 - DR. JUAN PEREZ");
+
+    const monoRes = advance({ currentModule: 4, currentSession: 4, totalSessions: 4, totalModules: 4 }, 1);
+    expect(monoRes.moduleChanged).toBe(true);
+    expect(monoRes.enteringMonograph).toBe(true);
+    expect(monoRes.currentModule).toBe(5);
     expect(whatsappUrl("60599076", "Hola")).toBe("https://wa.me/59160599076?text=Hola");
     expect(renderTemplate("{saludo} {docente}", { saludo: "Hola", docente: "" }).missing).toEqual(["docente"]);
   });

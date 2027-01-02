@@ -6,6 +6,7 @@ import useSWR, { preload } from "swr";
 import {
   AlertTriangle,
   BookOpen,
+  CalendarCheck2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -14,17 +15,19 @@ import {
   Mail,
   Pencil,
   Rocket,
+  UserX,
   X,
 } from "lucide-react";
 import clsx from "clsx";
 import { addDays, laPazNow, type Issue, type Slot } from "@/lib/scheduling";
-import { shortName } from "@/lib/text";
+import { shortName, whatsappGroupDisplay } from "@/lib/text";
 import { formatShortRange } from "@/lib/ui-format";
 import { DayCard } from "./DayCard";
 import { IconButton } from "./IconButton";
 import { EditSheet } from "./EditSheet";
 import { QuickNotesDock } from "./QuickNotesDock";
 import type {
+  MonographDto,
   PlatformServerDto,
   ProgramDto,
   SessionDto,
@@ -42,6 +45,7 @@ interface DaysPayload {
   programs: ProgramDto[];
   accounts: ZoomAccountDto[];
   platforms: PlatformServerDto[];
+  monographs?: MonographDto[];
   sessions: SessionDto[];
   slots: Slot[];
   issues: Issue[];
@@ -66,12 +70,15 @@ export function DayStack() {
     null
   );
   const [mod5SessionDate, setMod5SessionDate] = useState(initialNow.date);
+  const [deliveryPrompt, setDeliveryPrompt] = useState<{ programId: string; title: string } | null>(
+    null
+  );
+  const [deliveryDate, setDeliveryDate] = useState(addDays(initialNow.date, 7));
 
-  const touchStartX = useRef<number | null>(null);
-  const fromDate = addDays(centerDate, -1);
+  const fromDate = centerDate;
   const toDate = addDays(centerDate, 1);
 
-  const apiUrl = `/api/days?from=${fromDate}&n=3`;
+  const apiUrl = `/api/days?from=${fromDate}&n=2`;
   const { data, isLoading, mutate } = useSWR<DaysPayload>(apiUrl, fetcher, {
     keepPreviousData: true,
     revalidateOnFocus: false,
@@ -85,8 +92,8 @@ export function DayStack() {
   }, []);
 
   useEffect(() => {
-    preload(`/api/days?from=${addDays(fromDate, -1)}&n=3`, fetcher);
-    preload(`/api/days?from=${addDays(fromDate, 1)}&n=3`, fetcher);
+    preload(`/api/days?from=${addDays(fromDate, -1)}&n=2`, fetcher);
+    preload(`/api/days?from=${addDays(fromDate, 1)}&n=2`, fetcher);
   }, [fromDate]);
 
   useEffect(() => {
@@ -105,7 +112,7 @@ export function DayStack() {
   }, []);
 
   const today = data?.today ?? initialNow.date;
-  const dates = useMemo(() => [fromDate, centerDate, toDate], [fromDate, centerDate, toDate]);
+  const dates = useMemo(() => [fromDate, toDate], [fromDate, toDate]);
 
   const programsMap = useMemo(
     () => new Map((data?.programs ?? []).map((p) => [p.id, p])),
@@ -127,6 +134,49 @@ export function DayStack() {
   }, [data?.issues]);
 
   // Monografías separadas (no influyen en los días de sesiones Zoom)
+  const monoMap = useMemo(
+    () => new Map((data?.monographs ?? []).map((m) => [m.programId, m])),
+    [data?.monographs]
+  );
+
+  const needTeacherPrograms = useMemo(() => {
+    return (data?.programs ?? [])
+      .filter(
+        (p) =>
+          ["ACTIVO", "POR_TERMINAR"].includes(p.status) &&
+          !p.isCoordinator &&
+          (!p.teacherName?.trim() || p.pendingTeacherUpdate)
+      )
+      .sort((a, b) => (a.code ?? "").localeCompare(b.code ?? ""));
+  }, [data?.programs]);
+
+  const needMonoSessionPrograms = useMemo(() => {
+    return (data?.programs ?? [])
+      .filter((p) => {
+        if (p.status !== "MONOGRAFIA") return false;
+        const m = monoMap.get(p.id);
+        return !m || m.monoStatus === "SESION_MONOGRAFIA";
+      })
+      .sort((a, b) => (a.code ?? "").localeCompare(b.code ?? ""));
+  }, [data?.programs, monoMap]);
+
+  const deliveringMonoPrograms = useMemo(() => {
+    return (data?.programs ?? [])
+      .filter((p) => {
+        if (p.status !== "MONOGRAFIA") return false;
+        const m = monoMap.get(p.id);
+        if (!m) return false;
+        return !["SESION_MONOGRAFIA", "CARPETA_CIERRE_LISTA", "ENTREGA_REGISTRADA"].includes(
+          m.monoStatus
+        );
+      })
+      .sort((a, b) => {
+        const da = monoMap.get(a.id)?.dueDate ?? "9999-99-99";
+        const db = monoMap.get(b.id)?.dueDate ?? "9999-99-99";
+        return da.localeCompare(db);
+      });
+  }, [data?.programs, monoMap]);
+
   const monografias = useMemo(() => {
     return (data?.programs ?? [])
       .filter((p) => p.status === "MONOGRAFIA")
@@ -276,8 +326,10 @@ export function DayStack() {
 
         if (!res.ok) throw new Error("Error al guardar");
         const json = await res.json();
-        if (json?.moduleChanged) {
-          if ((json.nextModule ?? 0) >= 5) {
+        if (json?.enteringMonograph) {
+          showToast("¡Completó sus módulos! Pasó a Sesión de Monografía (sin cuentas Zoom)");
+        } else if (json?.moduleChanged) {
+          if ((json.nextModule ?? 0) >= 5 && !program.totalModules) {
             setMod5SessionDate(today);
             setMod5Prompt({ programId: program.id, nextModule: json.nextModule });
           } else {
@@ -370,8 +422,11 @@ export function DayStack() {
       if (!res.ok) return;
       const json = await res.json();
       mutate();
-      if (json.moduleChanged) {
-        if ((json.currentModule ?? 0) >= 5) {
+      if (json.enteringMonograph) {
+        showToast("¡Completó sus módulos! Pasó a Sesión de Monografía (sin cuentas Zoom)");
+      } else if (json.moduleChanged) {
+        const prog = programsMap.get(programId);
+        if ((json.currentModule ?? 0) >= 5 && !prog?.totalModules) {
           setMod5SessionDate(today);
           setMod5Prompt({ programId, nextModule: json.currentModule });
         } else {
@@ -382,7 +437,7 @@ export function DayStack() {
         }
       }
     },
-    [mutate]
+    [mutate, programsMap, showToast, today]
   );
 
   return (
@@ -474,8 +529,7 @@ export function DayStack() {
             <div
               key={d}
               className={clsx(
-                // Celular: día central, luego el siguiente, luego el anterior. PC: 3 columnas en orden.
-                i === 1 ? "order-1" : i === 2 ? "order-2" : "order-3",
+                i === 0 ? "order-1" : "order-2",
                 "min-w-0 lg:order-none"
               )}
             >
@@ -504,6 +558,163 @@ export function DayStack() {
             />
             </div>
           ))}
+
+          {/* 3er cuadro (reemplaza Ayer): Pendientes divididos en 3 secciones */}
+          <section className="order-3 min-w-0 lg:order-none rounded-3xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900 space-y-3">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 dark:border-slate-800">
+              <div>
+                <h2 className="text-sm font-extrabold uppercase tracking-wide text-slate-800 dark:text-slate-100">
+                  Pendientes
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Docentes y flujo de monografías
+                </p>
+              </div>
+              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                {needTeacherPrograms.length + needMonoSessionPrograms.length + deliveringMonoPrograms.length}
+              </span>
+            </div>
+
+            {/* 1. Necesitan docente */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-600 dark:text-rose-400">
+                  <UserX className="h-3.5 w-3.5" />
+                  1. Necesitan docente
+                </span>
+                <span className="rounded-full bg-rose-100 px-2 py-0.5 font-mono text-[11px] font-bold text-rose-700 dark:bg-rose-950 dark:text-rose-300">
+                  {needTeacherPrograms.length}
+                </span>
+              </div>
+              {needTeacherPrograms.length === 0 ? (
+                <p className="rounded-xl bg-slate-50 px-2.5 py-2 text-[11px] text-slate-400 dark:bg-slate-950/60">
+                  Todos con docente asignado
+                </p>
+              ) : (
+                <div className="max-h-44 space-y-1.5 overflow-y-auto pr-0.5">
+                  {needTeacherPrograms.map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-rose-200/80 bg-rose-50/60 px-2.5 py-1.5 text-xs dark:border-rose-900/60 dark:bg-rose-950/20"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-bold text-slate-900 dark:text-white">
+                          {whatsappGroupDisplay(p)}
+                        </p>
+                        <p className="truncate text-[10px] text-slate-500 dark:text-slate-400">
+                          {shortName(p)} · MOD {p.currentModule ?? "—"} SES {p.currentSession ?? "—"}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setEditingProgram(p)}
+                        title="Asignar docente"
+                        className="shrink-0 rounded-lg bg-rose-600 px-2 py-1 text-[10px] font-bold text-white hover:bg-rose-700 cursor-pointer"
+                      >
+                        Asignar
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 2. Necesitan sesión de monografía */}
+            <div className="space-y-1.5 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-600 dark:text-amber-400">
+                  <BookOpen className="h-3.5 w-3.5" />
+                  2. Sesión de monografía
+                </span>
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-700 dark:bg-amber-950 dark:text-amber-300">
+                  {needMonoSessionPrograms.length}
+                </span>
+              </div>
+              {needMonoSessionPrograms.length === 0 ? (
+                <p className="rounded-xl bg-slate-50 px-2.5 py-2 text-[11px] text-slate-400 dark:bg-slate-950/60">
+                  Ninguno pendiente de sesión
+                </p>
+              ) : (
+                <div className="max-h-44 space-y-1.5 overflow-y-auto pr-0.5">
+                  {needMonoSessionPrograms.map((p) => {
+                    const mono = monoMap.get(p.id);
+                    return (
+                      <div
+                        key={p.id}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/60 px-2.5 py-1.5 text-xs dark:border-amber-900/60 dark:bg-amber-950/20"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-bold text-slate-900 dark:text-white">
+                            {whatsappGroupDisplay(p)}
+                          </p>
+                          <p className="truncate text-[10px] text-slate-500 dark:text-slate-400">
+                            {shortName(p)}
+                            {mono?.dueDate ? ` · Sesión: ${mono.dueDate}` : " · Sin cuentas Zoom"}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeliveryDate(addDays(today, 7));
+                            setDeliveryPrompt({ programId: p.id, title: shortName(p) });
+                          }}
+                          title="Ya pasó la sesión, fijar entrega"
+                          className="shrink-0 rounded-lg bg-amber-600 px-2 py-1 text-[10px] font-bold text-white hover:bg-amber-700 cursor-pointer"
+                        >
+                          Fijar entrega
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* 3. Ya van a entregar monografía */}
+            <div className="space-y-1.5 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                  <CalendarCheck2 className="h-3.5 w-3.5" />
+                  3. Van a entregar monografía
+                </span>
+                <span className="rounded-full bg-indigo-100 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                  {deliveringMonoPrograms.length}
+                </span>
+              </div>
+              {deliveringMonoPrograms.length === 0 ? (
+                <p className="rounded-xl bg-slate-50 px-2.5 py-2 text-[11px] text-slate-400 dark:bg-slate-950/60">
+                  Sin entregas programadas
+                </p>
+              ) : (
+                <div className="max-h-44 space-y-1.5 overflow-y-auto pr-0.5">
+                  {deliveringMonoPrograms.map((p) => {
+                    const mono = monoMap.get(p.id);
+                    return (
+                      <div
+                        key={p.id}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-indigo-200/80 bg-indigo-50/60 px-2.5 py-1.5 text-xs dark:border-indigo-900/60 dark:bg-indigo-950/20"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-bold text-slate-900 dark:text-white">
+                            {whatsappGroupDisplay(p)}
+                          </p>
+                          <p className="truncate text-[10px] text-slate-500 dark:text-slate-400">
+                            {shortName(p)} · {mono?.dueDate ? `Entrega: ${mono.dueDate}` : "Sin fecha"}
+                          </p>
+                        </div>
+                        <Link
+                          href="/monografias"
+                          className="shrink-0 rounded-lg bg-indigo-600 px-2 py-1 text-[10px] font-bold text-white hover:bg-indigo-700"
+                        >
+                          Ver
+                        </Link>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
         </div>
       )}
 
@@ -642,6 +853,73 @@ export function DayStack() {
                 className="rounded-2xl bg-indigo-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-indigo-700 cursor-pointer"
               >
                 Es Sesión de Monografía
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deliveryPrompt && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setDeliveryPrompt(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1">
+              <span className="inline-block rounded-lg bg-amber-100 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                Sesión de Monografía completada
+              </span>
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                {deliveryPrompt.title}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                ¿Cuándo se va a hacer la entrega de monografías?
+              </p>
+            </div>
+
+            <div className="space-y-1.5 rounded-2xl bg-slate-50 p-3 dark:bg-slate-950">
+              <label className="block text-[11px] font-bold text-slate-500">
+                Fecha de entrega de monografías:
+              </label>
+              <input
+                type="date"
+                value={deliveryDate}
+                onChange={(e) => setDeliveryDate(e.target.value)}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold dark:border-slate-700 dark:bg-slate-900"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setDeliveryPrompt(null)}
+                className="rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const pid = deliveryPrompt.programId;
+                  await fetch("/api/monographs", {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      programId: pid,
+                      monoStatus: "EN_ENTREGA",
+                      dueDate: deliveryDate || null,
+                    }),
+                  });
+                  setDeliveryPrompt(null);
+                  showToast("Entrega de monografías programada");
+                  mutate();
+                }}
+                className="rounded-2xl bg-indigo-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-indigo-700 cursor-pointer"
+              >
+                Guardar entrega
               </button>
             </div>
           </div>

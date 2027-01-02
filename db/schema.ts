@@ -94,6 +94,7 @@ export const programs = pgTable("programs", {
   currentModule: integer("current_module"),
   currentSession: integer("current_session"),
   totalSessions: integer("total_sessions").notNull().default(4),
+  totalModules: integer("total_modules"),
   durationType: durationType("duration_type").notNull().default("4S"),
   teacherDegree: text("teacher_degree"),
   teacherName: text("teacher_name"),
